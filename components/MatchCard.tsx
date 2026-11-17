@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Play, Radio, Calendar } from 'lucide-react';
+import { Play, Calendar, CloudRain, Ban, Trophy } from 'lucide-react';
 import { Match, Team } from '@/types/cricket';
 import TeamLogo from './TeamLogo';
 
@@ -10,31 +10,46 @@ interface MatchCardProps {
 
 export default function MatchCard({ match }: MatchCardProps) {
   const isLive = match.status === 'live';
+  const isPaused = match.status === 'paused';
+  const isSuspended = match.status === 'suspended' || match.status === 'abandoned';
+  const isCompleted = match.status === 'completed';
+  const inningsNum = match.current_innings || 1;
 
   return (
     <Link
       href={`/live/${match.id}`}
-      className={`block bg-slate-900 border rounded-2xl p-5 transition hover:scale-[1.01] ${
-        isLive
-          ? 'border-red-500/40 shadow-xl shadow-red-950/20 bg-gradient-to-br from-slate-900 via-slate-900 to-red-950/20'
-          : 'border-slate-800 hover:border-slate-700'
+      className={`block bg-white border rounded-2xl p-5 transition hover:scale-[1.01] shadow-sm hover:shadow-md ${
+        isLive || isPaused
+          ? 'border-blue-500 ring-1 ring-blue-100'
+          : 'border-blue-100 hover:border-blue-300'
       }`}
     >
-      <div className="flex items-center justify-between pb-3 border-b border-slate-800/80 mb-4">
-        <span className="text-xs text-slate-400 font-medium">
+      <div className="flex items-center justify-between pb-3 border-b border-blue-100 mb-4 gap-2">
+        <span className="text-xs text-slate-500 font-medium truncate">
           {match.venue || 'Campus Stadium'} • {match.total_overs} Overs
         </span>
-        {isLive ? (
-          <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-red-400 bg-red-950/80 border border-red-800 px-2 py-0.5 rounded-full">
-            <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-            LIVE
+
+        {isPaused ? (
+          <span className="text-xs font-bold text-blue-800 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+            <CloudRain className="w-3 h-3" />
+            {match.status_note || 'Rain Delay'}
           </span>
-        ) : (
-          <span className="text-xs font-semibold text-slate-400 capitalize flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5" />
+        ) : isSuspended ? (
+          <span className="text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+            <Ban className="w-3 h-3" />
+            Suspended
+          </span>
+        ) : isCompleted ? (
+          <span className="text-xs font-bold text-white bg-blue-800 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+            <Trophy className="w-3 h-3" />
+            Completed
+          </span>
+        ) : !isLive ? (
+          <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full capitalize flex items-center gap-1 whitespace-nowrap">
+            <Calendar className="w-3 h-3" />
             {match.status}
           </span>
-        )}
+        ) : null}
       </div>
 
       <div className="space-y-4">
@@ -48,14 +63,27 @@ export default function MatchCard({ match }: MatchCardProps) {
               size={40}
             />
             <div>
-              <p className="font-bold text-white text-sm">{match.team_a?.name}</p>
-              <span className="text-xs text-slate-400">{match.team_a?.short_name}</span>
+              <p className="font-bold text-blue-950 text-sm">{match.team_a?.name}</p>
+              <span className="text-xs text-blue-600 font-mono font-semibold">
+                {match.team_a?.short_name}
+              </span>
             </div>
           </div>
           <div className="text-right">
-            <span className="text-lg font-black text-slate-200">
-              {isLive ? 'Innings 1' : '-'}
-            </span>
+            {isLive && inningsNum === 1 ? (
+              <>
+                <span className="text-sm font-bold text-blue-900 block">Innings 1</span>
+                <div className="relative w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
+                  <div className="absolute top-0 bottom-0 bg-gradient-to-r from-green-500 via-green-400 to-green-600 rounded-full animate-live-bar shadow-sm shadow-green-400/50" />
+                </div>
+              </>
+            ) : isLive && inningsNum === 2 ? (
+              <span className="text-xs font-semibold text-slate-500">1st Inn Done</span>
+            ) : isPaused && inningsNum === 1 ? (
+              <span className="text-xs font-bold text-blue-700">Paused</span>
+            ) : (
+              <span className="text-sm font-bold text-slate-400">-</span>
+            )}
           </div>
         </div>
 
@@ -69,24 +97,49 @@ export default function MatchCard({ match }: MatchCardProps) {
               size={40}
             />
             <div>
-              <p className="font-bold text-white text-sm">{match.team_b?.name}</p>
-              <span className="text-xs text-slate-400">{match.team_b?.short_name}</span>
+              <p className="font-bold text-blue-950 text-sm">{match.team_b?.name}</p>
+              <span className="text-xs text-blue-600 font-mono font-semibold">
+                {match.team_b?.short_name}
+              </span>
             </div>
           </div>
           <div className="text-right">
-            <span className="text-lg font-black text-slate-200">
-              {isLive ? 'Yet to bat' : '-'}
-            </span>
+            {isLive && inningsNum === 2 ? (
+              <>
+                <span className="text-sm font-bold text-blue-900 block">Innings 2</span>
+                <div className="relative w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
+                  <div className="absolute top-0 bottom-0 bg-gradient-to-r from-green-500 via-green-400 to-green-600 rounded-full animate-live-bar shadow-sm shadow-green-400/50" />
+                </div>
+              </>
+            ) : isLive && inningsNum === 1 ? (
+              <span className="text-xs font-semibold text-slate-500">Yet to bat</span>
+            ) : isPaused && inningsNum === 2 ? (
+              <span className="text-xs font-bold text-blue-700">Paused</span>
+            ) : (
+              <span className="text-sm font-bold text-slate-400">-</span>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-        <span className="text-emerald-400 font-semibold flex items-center gap-1">
-          <Play className="w-3 h-3 fill-emerald-400" />
-          Click to view live scorecard
-        </span>
-        <span className="text-slate-500 font-mono">Ball-by-ball updates</span>
+      <div className="mt-4 pt-3 border-t border-blue-50 flex items-center justify-between text-xs gap-2">
+        {isCompleted && match.win_margin ? (
+          <span className="text-blue-800 font-extrabold truncate">{match.win_margin}</span>
+        ) : isSuspended ? (
+          <span className="text-slate-600 font-bold truncate">
+            {match.status_note || match.win_margin || 'Match Suspended'}
+          </span>
+        ) : isPaused ? (
+          <span className="text-blue-700 font-bold truncate">
+            Play Paused — {match.status_note || 'Rain Delay'}
+          </span>
+        ) : (
+          <span className="text-blue-600 font-bold flex items-center gap-1">
+            <Play className="w-3 h-3 fill-blue-600" />
+            View live scorecard
+          </span>
+        )}
+        <span className="text-slate-400 font-mono whitespace-nowrap">Scorecard</span>
       </div>
     </Link>
   );

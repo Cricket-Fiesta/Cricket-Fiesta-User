@@ -26,17 +26,17 @@ export default function UserTeamsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-          <ShieldCheck className="w-6 h-6 text-blue-400" />
+        <h1 className="text-2xl font-extrabold text-blue-950 flex items-center gap-2">
+          <ShieldCheck className="w-6 h-6 text-blue-600" />
           Participating Teams
         </h1>
-        <p className="text-sm text-slate-400">View team logos, player lineups, and squad rosters</p>
+        <p className="text-sm text-slate-600">View team logos, player lineups, and squad rosters</p>
       </div>
 
       {loading ? (
         <div className="text-center py-20 text-slate-500">Loading teams...</div>
       ) : teams.length === 0 ? (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-12 text-center text-slate-400">
+        <div className="bg-white border border-blue-100 rounded-2xl p-12 text-center text-slate-500 shadow-sm">
           No teams registered yet.
         </div>
       ) : (
@@ -45,7 +45,7 @@ export default function UserTeamsPage() {
             <Link
               key={team.id}
               href={`/teams/${team.id}`}
-              className="group bg-slate-900 border border-slate-800 hover:border-blue-500/50 rounded-2xl p-5 flex items-center justify-between transition hover:shadow-xl hover:shadow-blue-950/20"
+              className="group bg-white border border-blue-100 hover:border-blue-400 rounded-2xl p-5 flex items-center justify-between transition shadow-sm hover:shadow-md"
             >
               <div className="flex items-center gap-4">
                 <TeamLogo
@@ -55,20 +55,20 @@ export default function UserTeamsPage() {
                   size={56}
                 />
                 <div>
-                  <h3 className="font-bold text-white group-hover:text-blue-400 transition text-base">
+                  <h3 className="font-bold text-blue-950 group-hover:text-blue-600 transition text-base">
                     {team.name}
                   </h3>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs px-2 py-0.5 rounded bg-slate-800 font-mono text-slate-300">
+                    <span className="text-xs px-2 py-0.5 rounded bg-blue-50 border border-blue-200 font-mono font-bold text-blue-700">
                       {team.short_name}
                     </span>
                     <span className="text-xs text-slate-500 flex items-center gap-1">
-                      <Users className="w-3 h-3" /> View Squad
+                      <Users className="w-3 h-3 text-blue-500" /> View Squad
                     </span>
                   </div>
                 </div>
               </div>
-              <ChevronRight className="w-5 h-5 text-slate-600 group-hover:text-slate-300 group-hover:translate-x-1 transition" />
+              <ChevronRight className="w-5 h-5 text-blue-300 group-hover:text-blue-600 group-hover:translate-x-1 transition" />
             </Link>
           ))}
         </div>

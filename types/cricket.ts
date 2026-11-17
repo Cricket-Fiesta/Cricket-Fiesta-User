@@ -40,7 +40,9 @@ export interface Match {
   venue?: string;
   match_date?: string;
   total_overs: number;
-  status: 'upcoming' | 'live' | 'completed' | 'abandoned';
+  max_wickets?: number;
+  status: 'upcoming' | 'live' | 'paused' | 'suspended' | 'completed' | 'abandoned';
+  status_note?: string | null;
   toss_won_by?: string;
   elected_to?: 'bat' | 'bowl';
   current_innings: number;

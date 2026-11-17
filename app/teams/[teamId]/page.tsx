@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Users, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Users } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { Team, Player } from '@/types/cricket';
 import TeamLogo from '@/components/TeamLogo';
@@ -41,10 +41,10 @@ export default function TeamSquadPage() {
 
   if (!team) {
     return (
-      <div className="text-center py-20 text-slate-400">
+      <div className="text-center py-20 text-slate-500">
         Team not found.
         <br />
-        <Link href="/teams" className="text-blue-400 hover:underline mt-2 inline-block">
+        <Link href="/teams" className="text-blue-600 font-semibold hover:underline mt-2 inline-block">
           Back to all teams
         </Link>
       </div>
@@ -55,43 +55,43 @@ export default function TeamSquadPage() {
     <div className="max-w-5xl mx-auto space-y-8">
       <Link
         href="/teams"
-        className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-900"
       >
         <ArrowLeft className="w-4 h-4" />
         Back to Teams
       </Link>
 
       {/* Team Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-blue-950/40 border border-slate-800 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 shadow-xl">
+      <div className="bg-gradient-to-r from-blue-800 via-blue-700 to-blue-600 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 shadow-lg text-white">
         <TeamLogo
           name={team.name}
           shortName={team.short_name}
           logoUrl={team.logo_url}
           size={84}
-          className="ring-4 ring-slate-800"
+          className="border-white ring-4 ring-blue-400/30"
         />
         <div className="text-center sm:text-left flex-1">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
             <h1 className="text-3xl font-black text-white">{team.name}</h1>
-            <span className="text-xs px-2.5 py-0.5 rounded bg-blue-950 text-blue-400 border border-blue-800 font-mono font-bold">
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-white text-blue-700 font-mono font-bold">
               {team.short_name}
             </span>
           </div>
-          <p className="text-slate-400 text-sm">
-            Official Campus Cricket Squad • {players.length} Players
+          <p className="text-blue-100 text-sm">
+            Official CSSA Cricket Squad • {players.length} Players
           </p>
         </div>
       </div>
 
       {/* Players Squad Grid */}
       <div className="space-y-4">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2">
-          <Users className="w-5 h-5 text-purple-400" />
+        <h2 className="text-xl font-extrabold text-blue-950 flex items-center gap-2">
+          <Users className="w-5 h-5 text-blue-600" />
           Official Squad & Player Profiles
         </h2>
 
         {players.length === 0 ? (
-          <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">
+          <div className="bg-white border border-blue-100 rounded-2xl p-8 text-center text-slate-500 shadow-sm">
             No players registered in this squad yet.
           </div>
         ) : (
@@ -99,7 +99,7 @@ export default function TeamSquadPage() {
             {players.map((player) => (
               <div
                 key={player.id}
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center gap-4 hover:border-slate-700 transition"
+                className="bg-white border border-blue-100 rounded-2xl p-4 flex items-center gap-4 hover:border-blue-300 shadow-sm hover:shadow-md transition"
               >
                 <PlayerAvatar
                   name={player.name}
@@ -108,19 +108,19 @@ export default function TeamSquadPage() {
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h4 className="font-bold text-white truncate text-sm">{player.name}</h4>
+                    <h4 className="font-bold text-blue-950 truncate text-sm">{player.name}</h4>
                     {player.is_captain && (
-                      <span className="text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40 px-1 rounded">
+                      <span className="text-[10px] font-bold bg-blue-600 text-white px-1.5 py-0.5 rounded">
                         C
                       </span>
                     )}
                     {player.is_wicket_keeper && (
-                      <span className="text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/40 px-1 rounded">
+                      <span className="text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">
                         WK
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-purple-400 font-medium">{player.role}</p>
+                  <p className="text-xs text-blue-600 font-semibold">{player.role}</p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {player.batting_style}
                     {player.jersey_number ? ` • #${player.jersey_number}` : ''}

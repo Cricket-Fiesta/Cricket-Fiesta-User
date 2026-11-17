@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Table, Trophy, ShieldCheck } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { Team } from '@/types/cricket';
 import TeamLogo from '@/components/TeamLogo';
@@ -27,8 +27,7 @@ export default function PointsTablePage() {
       const { data: teams } = await supabase.from('teams').select('*').order('name');
 
       if (teams) {
-        // Mock / initial calculation for standings
-        const initialStandings: TeamStanding[] = teams.map((team, idx) => ({
+        const initialStandings: TeamStanding[] = teams.map((team) => ({
           team,
           played: 0,
           won: 0,
@@ -49,17 +48,17 @@ export default function PointsTablePage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-          <Trophy className="w-6 h-6 text-amber-400" />
+        <h1 className="text-2xl font-extrabold text-blue-950 flex items-center gap-2">
+          <Trophy className="w-6 h-6 text-blue-600" />
           Tournament Standings
         </h1>
-        <p className="text-sm text-slate-400">Campus Cricket Fiesta points table and net run rates</p>
+        <p className="text-sm text-slate-600">CSSA Cricket Tournament points table and net run rates</p>
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
+      <div className="bg-white border border-blue-100 rounded-3xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-950/80 text-xs uppercase text-slate-400 border-b border-slate-800">
+            <thead className="bg-blue-700 text-xs uppercase text-white">
               <tr>
                 <th className="py-4 px-6">Pos</th>
                 <th className="py-4 px-6">Team</th>
@@ -67,11 +66,11 @@ export default function PointsTablePage() {
                 <th className="py-4 px-3 text-center">W</th>
                 <th className="py-4 px-3 text-center">L</th>
                 <th className="py-4 px-3 text-center">NR</th>
-                <th className="py-4 px-4 text-center font-bold text-white">Pts</th>
+                <th className="py-4 px-4 text-center font-bold">Pts</th>
                 <th className="py-4 px-4 text-center font-mono">NRR</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-blue-100">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-500">
@@ -86,8 +85,8 @@ export default function PointsTablePage() {
                 </tr>
               ) : (
                 standings.map((row, idx) => (
-                  <tr key={row.team.id} className="hover:bg-slate-800/40 transition">
-                    <td className="py-4 px-6 font-mono text-slate-400 font-bold">{idx + 1}</td>
+                  <tr key={row.team.id} className="hover:bg-blue-50/50 transition">
+                    <td className="py-4 px-6 font-mono text-blue-700 font-bold">{idx + 1}</td>
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-3">
                         <TeamLogo
@@ -97,17 +96,17 @@ export default function PointsTablePage() {
                           size={32}
                         />
                         <div>
-                          <p className="font-bold text-white">{row.team.name}</p>
-                          <span className="text-xs text-slate-500">{row.team.short_name}</span>
+                          <p className="font-bold text-blue-950">{row.team.name}</p>
+                          <span className="text-xs text-blue-600 font-mono">{row.team.short_name}</span>
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-3 text-center font-mono text-slate-300">{row.played}</td>
-                    <td className="py-4 px-3 text-center font-mono text-emerald-400 font-bold">{row.won}</td>
-                    <td className="py-4 px-3 text-center font-mono text-red-400">{row.lost}</td>
+                    <td className="py-4 px-3 text-center font-mono text-slate-700">{row.played}</td>
+                    <td className="py-4 px-3 text-center font-mono text-blue-700 font-bold">{row.won}</td>
+                    <td className="py-4 px-3 text-center font-mono text-slate-500">{row.lost}</td>
                     <td className="py-4 px-3 text-center font-mono text-slate-400">{row.nr}</td>
-                    <td className="py-4 px-4 text-center font-mono font-black text-amber-400 text-base">{row.points}</td>
-                    <td className="py-4 px-4 text-center font-mono text-slate-400 text-xs">{row.nrr}</td>
+                    <td className="py-4 px-4 text-center font-mono font-black text-blue-700 text-base">{row.points}</td>
+                    <td className="py-4 px-4 text-center font-mono text-slate-500 text-xs">{row.nrr}</td>
                   </tr>
                 ))
               )}
