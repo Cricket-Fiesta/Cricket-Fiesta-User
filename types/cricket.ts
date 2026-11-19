@@ -95,3 +95,16 @@ export interface ScorecardSummary {
   recent_balls: string;
   updated_at?: string;
 }
+
+export interface Innings {
+  id: string;
+  match_id: string;
+  innings_number: number;
+  batting_team_id: string;
+  bowling_team_id: string;
+  total_runs: number;
+  total_wickets: number;
+  total_overs_bowled: number;
+  is_completed: boolean;
+  created_at?: string;
+}

@@ -6,74 +6,111 @@ import TeamLogo from './TeamLogo';
 
 interface MatchCardProps {
   match: Match & { team_a?: Team; team_b?: Team };
+  compact?: boolean;
 }
 
-export default function MatchCard({ match }: MatchCardProps) {
+function formatCardDate(dateStr?: string | null): string {
+  if (!dateStr) return 'Match Scheduled';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 'Match Scheduled';
+    return d.toLocaleDateString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return 'Match Scheduled';
+  }
+}
+
+export default function MatchCard({ match, compact = false }: MatchCardProps) {
   const isLive = match.status === 'live';
   const isPaused = match.status === 'paused';
   const isSuspended = match.status === 'suspended' || match.status === 'abandoned';
   const isCompleted = match.status === 'completed';
+  const isUpcoming = match.status === 'upcoming';
   const inningsNum = match.current_innings || 1;
+  const isCompact = compact || isUpcoming;
 
   return (
     <Link
       href={`/live/${match.id}`}
-      className={`block bg-white border rounded-2xl p-5 transition hover:scale-[1.01] shadow-sm hover:shadow-md ${
+      className={`block bg-white border rounded-xl sm:rounded-2xl transition hover:scale-[1.01] shadow-sm hover:shadow-md ${
+        isCompact ? 'p-3.5 sm:p-4' : 'p-5'
+      } ${
         isLive || isPaused
           ? 'border-blue-500 ring-1 ring-blue-100'
           : 'border-blue-100 hover:border-blue-300'
       }`}
     >
-      <div className="flex items-center justify-between pb-3 border-b border-blue-100 mb-4 gap-2">
-        <span className="text-xs text-slate-500 font-medium truncate">
-          {match.venue || 'Campus Stadium'} • {match.total_overs} Overs
+      <div
+        className={`flex items-center justify-between border-b border-blue-100 gap-2 ${
+          isCompact ? 'pb-2 mb-2.5' : 'pb-3 mb-4'
+        }`}
+      >
+        <span className="text-[11px] sm:text-xs text-blue-950 font-extrabold truncate tracking-wide">
+          Match #{match.match_number ?? 1} • {match.total_overs} Overs
         </span>
 
         {isPaused ? (
-          <span className="text-xs font-bold text-blue-800 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+          <span className="text-[10px] sm:text-xs font-bold text-blue-800 bg-blue-100 border border-blue-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
             <CloudRain className="w-3 h-3" />
             {match.status_note || 'Rain Delay'}
           </span>
         ) : isSuspended ? (
-          <span className="text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+          <span className="text-[10px] sm:text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
             <Ban className="w-3 h-3" />
             Suspended
           </span>
         ) : isCompleted ? (
-          <span className="text-xs font-bold text-white bg-blue-800 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+          <span className="text-[10px] sm:text-xs font-bold text-white bg-blue-800 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
             <Trophy className="w-3 h-3" />
             Completed
           </span>
-        ) : !isLive ? (
-          <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full capitalize flex items-center gap-1 whitespace-nowrap">
-            <Calendar className="w-3 h-3" />
-            {match.status}
+        ) : isLive ? (
+          <span className="text-[10px] sm:text-xs font-bold text-white bg-red-600 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap shadow-sm shadow-red-500/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            LIVE
           </span>
-        ) : null}
+        ) : (
+          <span className="text-[10px] sm:text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full capitalize flex items-center gap-1 whitespace-nowrap">
+            <Calendar className="w-3 h-3" />
+            Upcoming
+          </span>
+        )}
       </div>
 
-      <div className="space-y-4">
+      <div className={isCompact ? 'space-y-2.5' : 'space-y-4'}>
         {/* Team A */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <TeamLogo
               name={match.team_a?.name || 'Team A'}
               shortName={match.team_a?.short_name || 'A'}
               logoUrl={match.team_a?.logo_url}
-              size={40}
+              size={isCompact ? 32 : 40}
             />
-            <div>
-              <p className="font-bold text-blue-950 text-sm">{match.team_a?.name}</p>
-              <span className="text-xs text-blue-600 font-mono font-semibold">
+            <div className="min-w-0">
+              <p
+                className={`font-bold text-blue-950 truncate ${
+                  isCompact ? 'text-xs sm:text-sm' : 'text-sm'
+                }`}
+              >
+                {match.team_a?.name}
+              </p>
+              <span className="text-[11px] text-blue-600 font-mono font-semibold">
                 {match.team_a?.short_name}
               </span>
             </div>
           </div>
-          <div className="text-right">
+          <div className="text-right flex-shrink-0">
             {isLive && inningsNum === 1 ? (
               <>
-                <span className="text-sm font-bold text-blue-900 block">Innings 1</span>
-                <div className="relative w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
+                <span className="text-xs sm:text-sm font-bold text-blue-900 block">Innings 1</span>
+                <div className="relative w-14 sm:w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
                   <div className="absolute top-0 bottom-0 bg-gradient-to-r from-green-500 via-green-400 to-green-600 rounded-full animate-live-bar shadow-sm shadow-green-400/50" />
                 </div>
               </>
@@ -81,33 +118,39 @@ export default function MatchCard({ match }: MatchCardProps) {
               <span className="text-xs font-semibold text-slate-500">1st Inn Done</span>
             ) : isPaused && inningsNum === 1 ? (
               <span className="text-xs font-bold text-blue-700">Paused</span>
-            ) : (
-              <span className="text-sm font-bold text-slate-400">-</span>
-            )}
+            ) : isCompleted ? (
+              <span className="text-xs sm:text-sm font-bold text-slate-400">-</span>
+            ) : null}
           </div>
         </div>
 
         {/* Team B */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <TeamLogo
               name={match.team_b?.name || 'Team B'}
               shortName={match.team_b?.short_name || 'B'}
               logoUrl={match.team_b?.logo_url}
-              size={40}
+              size={isCompact ? 32 : 40}
             />
-            <div>
-              <p className="font-bold text-blue-950 text-sm">{match.team_b?.name}</p>
-              <span className="text-xs text-blue-600 font-mono font-semibold">
+            <div className="min-w-0">
+              <p
+                className={`font-bold text-blue-950 truncate ${
+                  isCompact ? 'text-xs sm:text-sm' : 'text-sm'
+                }`}
+              >
+                {match.team_b?.name}
+              </p>
+              <span className="text-[11px] text-blue-600 font-mono font-semibold">
                 {match.team_b?.short_name}
               </span>
             </div>
           </div>
-          <div className="text-right">
+          <div className="text-right flex-shrink-0">
             {isLive && inningsNum === 2 ? (
               <>
-                <span className="text-sm font-bold text-blue-900 block">Innings 2</span>
-                <div className="relative w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
+                <span className="text-xs sm:text-sm font-bold text-blue-900 block">Innings 2</span>
+                <div className="relative w-14 sm:w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
                   <div className="absolute top-0 bottom-0 bg-gradient-to-r from-green-500 via-green-400 to-green-600 rounded-full animate-live-bar shadow-sm shadow-green-400/50" />
                 </div>
               </>
@@ -115,14 +158,18 @@ export default function MatchCard({ match }: MatchCardProps) {
               <span className="text-xs font-semibold text-slate-500">Yet to bat</span>
             ) : isPaused && inningsNum === 2 ? (
               <span className="text-xs font-bold text-blue-700">Paused</span>
-            ) : (
-              <span className="text-sm font-bold text-slate-400">-</span>
-            )}
+            ) : isCompleted ? (
+              <span className="text-xs sm:text-sm font-bold text-slate-400">-</span>
+            ) : null}
           </div>
         </div>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-blue-50 flex items-center justify-between text-xs gap-2">
+      <div
+        className={`border-t border-blue-50 flex items-center justify-between gap-2 ${
+          isCompact ? 'mt-2.5 pt-2 text-[11px]' : 'mt-4 pt-3 text-xs'
+        }`}
+      >
         {isCompleted && match.win_margin ? (
           <span className="text-blue-800 font-extrabold truncate">{match.win_margin}</span>
         ) : isSuspended ? (
@@ -133,13 +180,20 @@ export default function MatchCard({ match }: MatchCardProps) {
           <span className="text-blue-700 font-bold truncate">
             Play Paused — {match.status_note || 'Rain Delay'}
           </span>
-        ) : (
+        ) : isLive ? (
           <span className="text-blue-600 font-bold flex items-center gap-1">
             <Play className="w-3 h-3 fill-blue-600" />
             View live scorecard
           </span>
+        ) : (
+          <span className="text-slate-500 font-medium flex items-center gap-1.5 truncate">
+            <Calendar className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
+            {formatCardDate(match.match_date)}
+          </span>
         )}
-        <span className="text-slate-400 font-mono whitespace-nowrap">Scorecard</span>
+        <span className="text-slate-400 font-mono whitespace-nowrap">
+          {isLive ? 'Scorecard' : isCompleted ? 'Result' : 'Scheduled'}
+        </span>
       </div>
     </Link>
   );

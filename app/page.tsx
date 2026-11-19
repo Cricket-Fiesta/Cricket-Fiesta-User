@@ -99,13 +99,13 @@ export default function UserHomePage() {
             No upcoming fixtures announced yet.
           </div>
         ) : (
-          <div className="flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory scroll-smooth no-scrollbar -mx-1 px-1">
+          <div className="flex gap-3 overflow-x-auto pb-3 snap-x snap-mandatory scroll-smooth no-scrollbar -mx-1 px-1">
             {upcomingMatches.map((m) => (
               <div
                 key={m.id}
-                className="min-w-[85%] sm:min-w-[340px] md:min-w-[360px] flex-shrink-0 snap-start"
+                className="min-w-[70%] sm:min-w-[250px] md:min-w-[270px] max-w-[280px] flex-shrink-0 snap-start"
               >
-                <MatchCard match={m} />
+                <MatchCard match={m} compact />
               </div>
             ))}
           </div>
@@ -124,13 +124,13 @@ export default function UserHomePage() {
               {completedMatches.length} Results
             </span>
           </div>
-          <div className="flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory scroll-smooth no-scrollbar -mx-1 px-1">
+          <div className="flex gap-3 overflow-x-auto pb-3 snap-x snap-mandatory scroll-smooth no-scrollbar -mx-1 px-1">
             {completedMatches.map((m) => (
               <div
                 key={m.id}
-                className="min-w-[85%] sm:min-w-[340px] md:min-w-[360px] flex-shrink-0 snap-start"
+                className="min-w-[72%] sm:min-w-[260px] md:min-w-[280px] max-w-[300px] flex-shrink-0 snap-start"
               >
-                <MatchCard match={m} />
+                <MatchCard match={m} compact />
               </div>
             ))}
           </div>
