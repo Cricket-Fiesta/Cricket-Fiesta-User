@@ -128,44 +128,6 @@ export default function LiveMatchView() {
     }
   }, [matchId]);
 
-  if (loading) {
-    return (
-      <div className="max-w-md mx-auto text-center py-24 text-slate-500 flex flex-col items-center gap-3">
-        <Activity className="w-6 h-6 animate-spin text-blue-600" />
-        <span>Loading live match...</span>
-      </div>
-    );
-  }
-
-  if (!match) {
-    return (
-      <div className="max-w-md mx-auto text-center py-20 space-y-4 bg-white border border-blue-100 rounded-3xl p-8 shadow-sm">
-        <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 mx-auto flex items-center justify-center font-black text-xl">
-          ?
-        </div>
-        <h2 className="text-xl font-extrabold text-blue-950">Match Not Found</h2>
-        <p className="text-sm text-slate-500">
-          This match fixture does not exist or has been removed.
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-sm transition"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Live Games
-        </Link>
-      </div>
-    );
-  }
-
-  const battingTeam = scorecard?.batting_team_id === teamA?.id ? teamA : teamB;
-  const bowlingTeam = scorecard?.batting_team_id === teamA?.id ? teamB : teamA;
-
-  const totalOversLimit = match?.total_overs || 20;
-  const maxBalls = totalOversLimit * 6;
-  const totalOvers = scorecard?.overs || 0;
-  const totalBalls = Math.floor(totalOvers) * 6 + Math.round((totalOvers % 1) * 10);
-  const runRate = totalBalls > 0 ? (((scorecard?.runs || 0) / totalBalls) * 6).toFixed(2) : '0.00';
   const recentBallsList = scorecard?.recent_balls
     ? scorecard.recent_balls.split(',').filter(Boolean)
     : [];
@@ -247,7 +209,46 @@ export default function LiveMatchView() {
     }
 
     return Array.from(map.values());
-  }, [deliveries, recentBallsList]);
+  }, [deliveries, scorecard?.recent_balls]);
+
+  if (loading) {
+    return (
+      <div className="max-w-md mx-auto text-center py-24 text-slate-500 flex flex-col items-center gap-3">
+        <Activity className="w-6 h-6 animate-spin text-blue-600" />
+        <span>Loading live match...</span>
+      </div>
+    );
+  }
+
+  if (!match) {
+    return (
+      <div className="max-w-md mx-auto text-center py-20 space-y-4 bg-white border border-blue-100 rounded-3xl p-8 shadow-sm">
+        <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 mx-auto flex items-center justify-center font-black text-xl">
+          ?
+        </div>
+        <h2 className="text-xl font-extrabold text-blue-950">Match Not Found</h2>
+        <p className="text-sm text-slate-500">
+          This match fixture does not exist or has been removed.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-sm transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Live Games
+        </Link>
+      </div>
+    );
+  }
+
+  const battingTeam = scorecard?.batting_team_id === teamA?.id ? teamA : teamB;
+  const bowlingTeam = scorecard?.batting_team_id === teamA?.id ? teamB : teamA;
+
+  const totalOversLimit = match?.total_overs || 20;
+  const maxBalls = totalOversLimit * 6;
+  const totalOvers = scorecard?.overs || 0;
+  const totalBalls = Math.floor(totalOvers) * 6 + Math.round((totalOvers % 1) * 10);
+  const runRate = totalBalls > 0 ? (((scorecard?.runs || 0) / totalBalls) * 6).toFixed(2) : '0.00';
 
   const isPaused = match?.status === 'paused';
   const isSuspended = match?.status === 'suspended' || match?.status === 'abandoned';
@@ -554,70 +555,6 @@ export default function LiveMatchView() {
             </div>
           )}
         </div>
-      </div>
-
-      {/* Ball by Ball Commentary Stream */}
-      <div className="bg-white border border-blue-100 rounded-2xl p-6 space-y-4 shadow-sm">
-        <h3 className="text-base font-extrabold text-blue-950 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-blue-600" />
-          Ball-by-Ball Live Feed
-        </h3>
-
-        {deliveries.length === 0 ? (
-          <p className="text-sm text-slate-500 py-6 text-center">
-            Waiting for scorer to enter the first delivery...
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {deliveries.map((del) => {
-              const runCount = del.batter_runs + del.extra_runs;
-              return (
-                <div
-                  key={del.id}
-                  className="flex items-start gap-4 p-3.5 bg-blue-50/40 rounded-xl border border-blue-100 hover:border-blue-200 transition"
-                >
-                  <div className="w-14 text-xs font-mono font-bold text-blue-700 pt-0.5">
-                    {del.over_number}.{del.ball_number}
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm text-blue-950">
-                      {del.is_wicket ? (
-                        <span className="text-blue-950 font-extrabold">
-                          WICKET! {del.wicket_type || 'OUT'}
-                        </span>
-                      ) : del.extra_type ? (
-                        <span className="text-blue-700 font-semibold">
-                          {del.extra_type.toUpperCase()} ({del.extra_runs} run)
-                        </span>
-                      ) : runCount === 4 ? (
-                        <span className="text-blue-600 font-bold">FOUR! Elegant boundary</span>
-                      ) : runCount === 6 ? (
-                        <span className="text-blue-800 font-extrabold">SIX! High over the ropes</span>
-                      ) : (
-                        <span>
-                          {runCount} run{runCount !== 1 ? 's' : ''} taken
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold font-mono ${
-                      del.is_wicket
-                        ? 'bg-blue-950 text-white'
-                        : runCount === 4
-                        ? 'bg-blue-600 text-white'
-                        : runCount === 6
-                        ? 'bg-blue-800 text-white'
-                        : 'bg-white text-blue-800 border border-blue-200'
-                    }`}
-                  >
-                    {del.is_wicket ? 'W' : runCount}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
         </>
       )}

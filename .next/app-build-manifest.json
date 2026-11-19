@@ -11,15 +11,25 @@
       "static/css/app/layout.css",
       "static/chunks/app/layout.js"
     ],
+    "/live/[matchId]/page": [
+      "static/chunks/webpack.js",
+      "static/chunks/main-app.js",
+      "static/chunks/app/live/[matchId]/page.js"
+    ],
     "/points-table/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
       "static/chunks/app/points-table/page.js"
     ],
-    "/live/[matchId]/page": [
+    "/teams/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/live/[matchId]/page.js"
+      "static/chunks/app/teams/page.js"
+    ],
+    "/teams/[teamId]/page": [
+      "static/chunks/webpack.js",
+      "static/chunks/main-app.js",
+      "static/chunks/app/teams/[teamId]/page.js"
     ]
   }
 }
