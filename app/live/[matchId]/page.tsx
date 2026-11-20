@@ -383,8 +383,13 @@ export default function LiveMatchView() {
                 <h3 className="font-black text-blue-950 text-sm sm:text-base truncate">
                   {teamA?.name}
                 </h3>
-                <span className="text-xs text-blue-600 font-mono font-semibold">
-                  {teamA?.short_name}
+                <span className="text-xs text-blue-600 font-mono font-semibold flex items-center gap-1">
+                  <span>{teamA?.short_name}</span>
+                  {teamA?.academic_year && (
+                    <span className="text-[11px] text-slate-500 font-sans font-normal">
+                      ({teamA.academic_year})
+                    </span>
+                  )}
                 </span>
               </div>
             </div>
@@ -405,8 +410,13 @@ export default function LiveMatchView() {
                 <h3 className="font-black text-blue-950 text-sm sm:text-base truncate">
                   {teamB?.name}
                 </h3>
-                <span className="text-xs text-blue-600 font-mono font-semibold">
-                  {teamB?.short_name}
+                <span className="text-xs text-blue-600 font-mono font-semibold flex items-center justify-end gap-1">
+                  <span>{teamB?.short_name}</span>
+                  {teamB?.academic_year && (
+                    <span className="text-[11px] text-slate-500 font-sans font-normal">
+                      ({teamB.academic_year})
+                    </span>
+                  )}
                 </span>
               </div>
               <TeamLogo
@@ -447,8 +457,32 @@ export default function LiveMatchView() {
               <span className="text-xs uppercase tracking-wider font-semibold text-blue-100">
                 Innings {scorecard?.current_innings || 1} • Batting
               </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-white">{battingTeam?.name}</h2>
-              <span className="text-xs text-blue-200">Bowling: {bowlingTeam?.name}</span>
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <h2 className="text-2xl sm:text-3xl font-black text-white">{battingTeam?.name}</h2>
+                {battingTeam?.short_name && (
+                  <span className="text-sm sm:text-base font-bold text-blue-200 font-mono flex items-center gap-1">
+                    <span>{battingTeam.short_name}</span>
+                    {battingTeam.academic_year && (
+                      <span className="text-xs text-blue-200 font-sans font-normal">
+                        ({battingTeam.academic_year})
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-blue-200 flex items-center gap-1 flex-wrap mt-0.5">
+                <span>Bowling: {bowlingTeam?.name}</span>
+                {bowlingTeam?.short_name && (
+                  <span className="font-mono font-semibold text-blue-100">
+                    • {bowlingTeam.short_name}
+                  </span>
+                )}
+                {bowlingTeam?.academic_year && (
+                  <span className="font-sans font-normal text-blue-300">
+                    ({bowlingTeam.academic_year})
+                  </span>
+                )}
+              </span>
               {match?.toss_won_by && match?.elected_to && (
                 <div className="inline-flex items-center gap-1.5 bg-blue-900/50 border border-blue-400/30 px-2.5 py-0.5 rounded-full text-xs text-blue-100 mt-2 font-medium">
                   <span>🪙</span>

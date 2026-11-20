@@ -59,8 +59,13 @@ export default function UserTeamsPage() {
                     {team.name}
                   </h3>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs px-2 py-0.5 rounded bg-blue-50 border border-blue-200 font-mono font-bold text-blue-700">
-                      {team.short_name}
+                    <span className="text-xs px-2 py-0.5 rounded bg-blue-50 border border-blue-200 font-mono font-bold text-blue-700 flex items-center gap-1">
+                      <span>{team.short_name}</span>
+                      {team.academic_year && (
+                        <span className="text-[11px] text-slate-500 font-sans font-normal">
+                          ({team.academic_year})
+                        </span>
+                      )}
                     </span>
                     <span className="text-xs text-slate-500 flex items-center gap-1">
                       <Users className="w-3 h-3 text-blue-500" /> View Squad

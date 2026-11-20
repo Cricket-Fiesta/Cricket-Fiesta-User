@@ -5,8 +5,21 @@ import { Match, Team } from '@/types/cricket';
 import TeamLogo from './TeamLogo';
 
 interface MatchCardProps {
-  match: Match & { team_a?: Team; team_b?: Team };
+  match: Match & { team_a?: Team | null; team_b?: Team | null };
   compact?: boolean;
+}
+
+function extractSlotName(statusNote: string | null | undefined, slot: 'A' | 'B'): string {
+  if (!statusNote) return slot === 'A' ? 'TBD (To Be Decided)' : 'TBD (To Be Decided)';
+  if (statusNote.includes('[') && statusNote.includes(']')) {
+    const inside = statusNote.split('[')[1].split(']')[0];
+    if (inside.includes(' vs ')) {
+      const parts = inside.split(' vs ');
+      if (slot === 'A') return parts[0].replace('TBD:', '').trim();
+      if (slot === 'B') return parts[1].replace('TBD:', '').trim();
+    }
+  }
+  return slot === 'A' ? 'TBD (Winner Match A)' : 'TBD (Winner Match B)';
 }
 
 function formatCardDate(dateStr?: string | null): string {
@@ -51,9 +64,16 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
           isCompact ? 'pb-2 mb-2.5' : 'pb-3 mb-4'
         }`}
       >
-        <span className="text-[11px] sm:text-xs text-blue-950 font-extrabold truncate tracking-wide">
-          Match #{match.match_number ?? 1} • {match.total_overs} Overs
-        </span>
+        <div className="flex items-center gap-1.5 min-w-0 truncate">
+          <span className="text-[11px] sm:text-xs text-blue-950 font-extrabold tracking-wide flex-shrink-0">
+            Match #{match.match_number ?? 1}
+          </span>
+          {match.status_note && (
+            <span className="text-[10px] sm:text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 truncate">
+              {match.status_note}
+            </span>
+          )}
+        </div>
 
         {isPaused ? (
           <span className="text-[10px] sm:text-xs font-bold text-blue-800 bg-blue-100 border border-blue-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
@@ -87,23 +107,45 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
         {/* Team A */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <TeamLogo
-              name={match.team_a?.name || 'Team A'}
-              shortName={match.team_a?.short_name || 'A'}
-              logoUrl={match.team_a?.logo_url}
-              size={isCompact ? 32 : 40}
-            />
-            <div className="min-w-0">
-              <p
-                className={`font-bold text-blue-950 truncate ${
-                  isCompact ? 'text-xs sm:text-sm' : 'text-sm'
+            {match.team_a ? (
+              <TeamLogo
+                name={match.team_a.name}
+                shortName={match.team_a.short_name}
+                logoUrl={match.team_a.logo_url}
+                size={isCompact ? 32 : 40}
+              />
+            ) : (
+              <div
+                className={`rounded-xl bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center font-black text-xs flex-shrink-0 shadow-inner ${
+                  isCompact ? 'w-8 h-8' : 'w-10 h-10'
                 }`}
               >
-                {match.team_a?.name}
+                TBD
+              </div>
+            )}
+            <div className="min-w-0">
+              <p
+                className={`font-bold truncate ${
+                  match.team_a ? 'text-blue-950' : 'text-amber-900 font-extrabold'
+                } ${isCompact ? 'text-xs sm:text-sm' : 'text-sm'}`}
+              >
+                {match.team_a?.name || extractSlotName(match.status_note, 'A')}
               </p>
-              <span className="text-[11px] text-blue-600 font-mono font-semibold">
-                {match.team_a?.short_name}
-              </span>
+              {match.team_a ? (
+                <span className="text-[11px] text-blue-600 font-mono font-semibold flex items-center gap-1">
+                  <span>{match.team_a.short_name}</span>
+                  {match.team_a.academic_year && (
+                    <span className="text-[10px] text-slate-500 font-sans font-normal">
+                      ({match.team_a.academic_year})
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span className="text-[10px] text-amber-700 font-semibold flex items-center gap-1">
+                  <span className="bg-amber-100 text-amber-900 px-1 rounded text-[9px] font-bold">TBD</span>
+                  <span className="text-slate-500 font-normal">Awaiting earlier result</span>
+                </span>
+              )}
             </div>
           </div>
           <div className="text-right flex-shrink-0">
@@ -127,23 +169,45 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
         {/* Team B */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <TeamLogo
-              name={match.team_b?.name || 'Team B'}
-              shortName={match.team_b?.short_name || 'B'}
-              logoUrl={match.team_b?.logo_url}
-              size={isCompact ? 32 : 40}
-            />
-            <div className="min-w-0">
-              <p
-                className={`font-bold text-blue-950 truncate ${
-                  isCompact ? 'text-xs sm:text-sm' : 'text-sm'
+            {match.team_b ? (
+              <TeamLogo
+                name={match.team_b.name}
+                shortName={match.team_b.short_name}
+                logoUrl={match.team_b.logo_url}
+                size={isCompact ? 32 : 40}
+              />
+            ) : (
+              <div
+                className={`rounded-xl bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center font-black text-xs flex-shrink-0 shadow-inner ${
+                  isCompact ? 'w-8 h-8' : 'w-10 h-10'
                 }`}
               >
-                {match.team_b?.name}
+                TBD
+              </div>
+            )}
+            <div className="min-w-0">
+              <p
+                className={`font-bold truncate ${
+                  match.team_b ? 'text-blue-950' : 'text-amber-900 font-extrabold'
+                } ${isCompact ? 'text-xs sm:text-sm' : 'text-sm'}`}
+              >
+                {match.team_b?.name || extractSlotName(match.status_note, 'B')}
               </p>
-              <span className="text-[11px] text-blue-600 font-mono font-semibold">
-                {match.team_b?.short_name}
-              </span>
+              {match.team_b ? (
+                <span className="text-[11px] text-blue-600 font-mono font-semibold flex items-center gap-1">
+                  <span>{match.team_b.short_name}</span>
+                  {match.team_b.academic_year && (
+                    <span className="text-[10px] text-slate-500 font-sans font-normal">
+                      ({match.team_b.academic_year})
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span className="text-[10px] text-amber-700 font-semibold flex items-center gap-1">
+                  <span className="bg-amber-100 text-amber-900 px-1 rounded text-[9px] font-bold">TBD</span>
+                  <span className="text-slate-500 font-normal">Awaiting earlier result</span>
+                </span>
+              )}
             </div>
           </div>
           <div className="text-right flex-shrink-0">

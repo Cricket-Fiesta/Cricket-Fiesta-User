@@ -73,8 +73,13 @@ export default function TeamSquadPage() {
         <div className="text-center sm:text-left flex-1">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
             <h1 className="text-3xl font-black text-white">{team.name}</h1>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-white text-blue-700 font-mono font-bold">
-              {team.short_name}
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-white text-blue-700 font-mono font-bold flex items-center gap-1">
+              <span>{team.short_name}</span>
+              {team.academic_year && (
+                <span className="text-[11px] text-blue-900 font-sans font-semibold">
+                  ({team.academic_year})
+                </span>
+              )}
             </span>
           </div>
           <p className="text-blue-100 text-sm">

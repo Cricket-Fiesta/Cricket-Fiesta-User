@@ -12,6 +12,7 @@ export interface Team {
   tournament_id?: string;
   name: string;
   short_name: string;
+  academic_year?: string;
   logo_url: string | null;
   color_code: string;
   created_at?: string;
