@@ -69,8 +69,8 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
             Match #{match.match_number ?? 1}
           </span>
           {match.status_note && (
-            <span className="text-[10px] sm:text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 truncate">
-              {match.status_note}
+            <span className="text-[10px] sm:text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 truncate">
+              {match.status_note.split(' • ')[0]}
             </span>
           )}
         </div>
@@ -143,7 +143,7 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
               ) : (
                 <span className="text-[10px] text-amber-700 font-semibold flex items-center gap-1">
                   <span className="bg-amber-100 text-amber-900 px-1 rounded text-[9px] font-bold">TBD</span>
-                  <span className="text-slate-500 font-normal">Awaiting earlier result</span>
+                  <span className="text-slate-500 font-normal">Playoff Slot</span>
                 </span>
               )}
             </div>
@@ -205,7 +205,7 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
               ) : (
                 <span className="text-[10px] text-amber-700 font-semibold flex items-center gap-1">
                   <span className="bg-amber-100 text-amber-900 px-1 rounded text-[9px] font-bold">TBD</span>
-                  <span className="text-slate-500 font-normal">Awaiting earlier result</span>
+                  <span className="text-slate-500 font-normal">Playoff Slot</span>
                 </span>
               )}
             </div>

@@ -42,6 +42,7 @@ export interface Match {
   match_date?: string;
   total_overs: number;
   max_wickets?: number;
+  balls_per_over?: number;
   status: 'upcoming' | 'live' | 'paused' | 'suspended' | 'completed' | 'abandoned';
   status_note?: string | null;
   toss_won_by?: string;

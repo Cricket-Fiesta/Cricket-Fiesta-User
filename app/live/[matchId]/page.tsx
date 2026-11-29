@@ -132,10 +132,25 @@ export default function LiveMatchView() {
     ? scorecard.recent_balls.split(',').filter(Boolean)
     : [];
 
-  // Group deliveries into chronological overs
+  const timelineScrollRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (timelineScrollRef.current) {
+      timelineScrollRef.current.scrollTo({
+        left: timelineScrollRef.current.scrollWidth,
+        behavior: 'smooth',
+      });
+    }
+  }, [recentBallsList.length, scorecard?.overs]);
+
+  // Helper to check if a ball tag is legal (counts toward the balls of an over)
+  const isLegalBallTag = (tag: string) => !tag.includes('wd') && !tag.includes('nb');
+  const ballsPerOver = match?.balls_per_over || 6;
+
+  // Group deliveries into chronological overs based on cricket rules (legal balls per over)
   const overGroups = React.useMemo(() => {
-    if (!deliveries || deliveries.length === 0) {
-      if (!recentBallsList || recentBallsList.length === 0) return [];
+    // 1. Primary source: live scorecard's recent_balls (strictly scoped to the active innings)
+    if (recentBallsList && recentBallsList.length > 0) {
       const groups: {
         overNumber: number;
         balls: {
@@ -147,31 +162,60 @@ export default function LiveMatchView() {
           isExtra: boolean;
         }[];
       }[] = [];
-      for (let i = 0; i < recentBallsList.length; i += 6) {
-        const chunk = recentBallsList.slice(i, i + 6);
-        const overIndex = Math.floor(i / 6) + 1;
+
+      let currentOverNumber = 1;
+      let currentBalls: {
+        id: string;
+        tag: string;
+        isWicket: boolean;
+        isFour: boolean;
+        isSix: boolean;
+        isExtra: boolean;
+      }[] = [];
+      let legalBallsCount = 0;
+
+      recentBallsList.forEach((tag, idx) => {
+        currentBalls.push({
+          id: `ball-${idx}-${tag}`,
+          tag,
+          isWicket: tag === 'W',
+          isFour: tag === '4' || tag.startsWith('4'),
+          isSix: tag === '6' || tag.startsWith('6'),
+          isExtra: tag.includes('wd') || tag.includes('nb') || tag.includes('b') || tag.includes('lb'),
+        });
+
+        if (isLegalBallTag(tag)) {
+          legalBallsCount++;
+        }
+
+        if (legalBallsCount === ballsPerOver) {
+          groups.push({
+            overNumber: currentOverNumber,
+            balls: currentBalls,
+          });
+          currentOverNumber++;
+          currentBalls = [];
+          legalBallsCount = 0;
+        }
+      });
+
+      if (currentBalls.length > 0) {
         groups.push({
-          overNumber: overIndex,
-          balls: chunk.map((tag, idx) => ({
-            id: `rb-${i + idx}`,
-            tag,
-            isWicket: tag === 'W',
-            isFour: tag.includes('4'),
-            isSix: tag.includes('6'),
-            isExtra: tag.includes('wd') || tag.includes('nb') || tag.includes('b') || tag.includes('lb'),
-          })),
+          overNumber: currentOverNumber,
+          balls: currentBalls,
         });
       }
+
       return groups;
     }
 
-    const sorted = [...deliveries].sort(
-      (a, b) => safeTime(a.created_at) - safeTime(b.created_at)
-    );
+    // 2. Fallback to deliveries table if recent_balls is not populated
+    if (deliveries && deliveries.length > 0) {
+      const sorted = [...deliveries].sort(
+        (a, b) => safeTime(a.created_at) - safeTime(b.created_at)
+      );
 
-    const map = new Map<
-      number,
-      {
+      const groups: {
         overNumber: number;
         balls: {
           id: string;
@@ -181,35 +225,66 @@ export default function LiveMatchView() {
           isSix: boolean;
           isExtra: boolean;
         }[];
+      }[] = [];
+
+      let currentOverNumber = 1;
+      let currentBalls: {
+        id: string;
+        tag: string;
+        isWicket: boolean;
+        isFour: boolean;
+        isSix: boolean;
+        isExtra: boolean;
+      }[] = [];
+      let legalCount = 0;
+
+      for (const del of sorted) {
+        const totalRuns = (del.batter_runs || 0) + (del.extra_runs || 0);
+        let tag = totalRuns.toString();
+        if (del.is_wicket) tag = 'W';
+        else if (del.extra_type === 'wide') tag = `${del.extra_runs || 1}wd`;
+        else if (del.extra_type === 'no_ball') tag = `${del.extra_runs || 1}nb`;
+        else if (del.extra_type === 'bye') tag = `${del.extra_runs || 1}b`;
+        else if (del.extra_type === 'leg_bye') tag = `${del.extra_runs || 1}lb`;
+
+        const isLegal = del.extra_type !== 'wide' && del.extra_type !== 'no_ball';
+
+        currentBalls.push({
+          id: del.id,
+          tag,
+          isWicket: Boolean(del.is_wicket),
+          isFour: del.batter_runs === 4,
+          isSix: del.batter_runs === 6,
+          isExtra: Boolean(del.extra_type),
+        });
+
+        if (isLegal) {
+          legalCount++;
+        }
+
+        if (legalCount === ballsPerOver) {
+          groups.push({
+            overNumber: currentOverNumber,
+            balls: currentBalls,
+          });
+          currentOverNumber++;
+          currentBalls = [];
+          legalCount = 0;
+        }
       }
-    >();
 
-    for (const del of sorted) {
-      const overNum = (del.over_number ?? 0) + 1;
-      if (!map.has(overNum)) {
-        map.set(overNum, { overNumber: overNum, balls: [] });
+      if (currentBalls.length > 0) {
+        groups.push({
+          overNumber: currentOverNumber,
+          balls: currentBalls,
+        });
       }
 
-      const totalRuns = (del.batter_runs || 0) + (del.extra_runs || 0);
-      let tag = totalRuns.toString();
-      if (del.is_wicket) tag = 'W';
-      else if (del.extra_type === 'wide') tag = `${del.extra_runs || 1}wd`;
-      else if (del.extra_type === 'no_ball') tag = `${del.extra_runs || 1}nb`;
-      else if (del.extra_type === 'bye') tag = `${del.extra_runs || 1}b`;
-      else if (del.extra_type === 'leg_bye') tag = `${del.extra_runs || 1}lb`;
-
-      map.get(overNum)!.balls.push({
-        id: del.id,
-        tag,
-        isWicket: Boolean(del.is_wicket),
-        isFour: del.batter_runs === 4,
-        isSix: del.batter_runs === 6,
-        isExtra: Boolean(del.extra_type),
-      });
+      return groups;
     }
 
-    return Array.from(map.values());
-  }, [deliveries, scorecard?.recent_balls]);
+    return [];
+  }, [deliveries, scorecard?.recent_balls, ballsPerOver]);
 
   if (loading) {
     return (
@@ -245,10 +320,10 @@ export default function LiveMatchView() {
   const bowlingTeam = scorecard?.batting_team_id === teamA?.id ? teamB : teamA;
 
   const totalOversLimit = match?.total_overs || 20;
-  const maxBalls = totalOversLimit * 6;
+  const maxBalls = totalOversLimit * ballsPerOver;
   const totalOvers = scorecard?.overs || 0;
-  const totalBalls = Math.floor(totalOvers) * 6 + Math.round((totalOvers % 1) * 10);
-  const runRate = totalBalls > 0 ? (((scorecard?.runs || 0) / totalBalls) * 6).toFixed(2) : '0.00';
+  const totalBalls = Math.floor(totalOvers) * ballsPerOver + Math.round((totalOvers % 1) * 10);
+  const runRate = totalBalls > 0 ? (((scorecard?.runs || 0) / totalBalls) * ballsPerOver).toFixed(2) : '0.00';
 
   const isPaused = match?.status === 'paused';
   const isSuspended = match?.status === 'suspended' || match?.status === 'abandoned';
@@ -262,7 +337,7 @@ export default function LiveMatchView() {
   const ballsRemaining = Math.max(0, maxBalls - totalBalls);
   const reqRunRate =
     runsNeeded !== null && ballsRemaining > 0
-      ? ((runsNeeded / ballsRemaining) * 6).toFixed(2)
+      ? ((runsNeeded / ballsRemaining) * ballsPerOver).toFixed(2)
       : '0.00';
 
   return (
@@ -533,30 +608,41 @@ export default function LiveMatchView() {
           </div>
         )}
 
-        {/* Recent Deliveries Strip (Over by Over with Divider & Horizontal Scroll) */}
+        {/* Over Timeline Strip (Over by Over with Divider & Horizontal Scroll) */}
         <div className="pt-3 border-t border-blue-500/30 space-y-2">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-blue-100 font-extrabold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-              <span>Recent Deliveries</span>
+              <span>Over Timeline</span>
               <span className="text-[10px] text-blue-300 font-normal lowercase">(swipe &rarr;)</span>
             </span>
             <span className="text-blue-200 text-xs font-semibold">
-              <strong className="text-white">Match #{match?.match_number ?? 1}</strong>
+              <strong className="text-white font-mono">{scorecard?.overs.toFixed(1) ?? '0.0'}</strong> ovs bowled ({recentBallsList.length} balls)
             </span>
           </div>
 
           {overGroups.length === 0 ? (
             <p className="text-xs text-blue-200 italic py-1">No deliveries bowled yet in this innings</p>
           ) : (
-            <div className="w-full overflow-x-auto pb-2 pt-1 no-scrollbar scroll-smooth">
+            <div ref={timelineScrollRef} className="w-full overflow-x-auto pb-2 pt-1 scroll-smooth">
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-max">
                 {overGroups.map((group, gIdx) => (
                   <React.Fragment key={group.overNumber}>
                     {/* Over Box */}
-                    <div className="flex flex-col items-center gap-1 flex-shrink-0">
-                      <span className="text-[10px] text-blue-200 font-bold uppercase tracking-wider">
-                        Ov {group.overNumber}
-                      </span>
+                    <div
+                      className={`flex flex-col items-center gap-1 flex-shrink-0 px-2 py-1.5 rounded-xl transition ${
+                        gIdx === overGroups.length - 1 && !isCompleted
+                          ? 'bg-blue-900/60 border border-blue-400/40 ring-1 ring-blue-300/30'
+                          : 'bg-blue-900/20 border border-blue-500/20'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] text-blue-200 font-bold uppercase tracking-wider">
+                          Ov {group.overNumber}
+                        </span>
+                        {gIdx === overGroups.length - 1 && !isCompleted && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" title="Live Over" />
+                        )}
+                      </div>
                       <div className="flex items-center gap-1.5">
                         {group.balls.map((b) => (
                           <span
