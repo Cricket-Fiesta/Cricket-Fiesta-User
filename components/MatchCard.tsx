@@ -1,18 +1,26 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import { Play, Calendar, CloudRain, Ban, Trophy } from 'lucide-react';
-import { Match, Team } from '@/types/cricket';
+import { Match, Team, ScorecardSummary, Innings } from '@/types/cricket';
+import { parseMatchRules } from '@/lib/matchRules';
+import { useScoreBurst } from '@/lib/useScoreBurst';
+import ScoreBurstBadge from './ScoreBurstBadge';
 import TeamLogo from './TeamLogo';
 
 interface MatchCardProps {
   match: Match & { team_a?: Team | null; team_b?: Team | null };
+  scorecard?: ScorecardSummary | null;
+  firstInnings?: Innings | null;
   compact?: boolean;
 }
 
 function extractSlotName(statusNote: string | null | undefined, slot: 'A' | 'B'): string {
-  if (!statusNote) return slot === 'A' ? 'TBD (To Be Decided)' : 'TBD (To Be Decided)';
-  if (statusNote.includes('[') && statusNote.includes(']')) {
-    const inside = statusNote.split('[')[1].split(']')[0];
+  const clean = parseMatchRules(statusNote).cleanNote;
+  if (!clean) return slot === 'A' ? 'TBD (To Be Decided)' : 'TBD (To Be Decided)';
+  if (clean.includes('[') && clean.includes(']')) {
+    const inside = clean.split('[')[1].split(']')[0];
     if (inside.includes(' vs ')) {
       const parts = inside.split(' vs ');
       if (slot === 'A') return parts[0].replace('TBD:', '').trim();
@@ -39,14 +47,80 @@ function formatCardDate(dateStr?: string | null): string {
   }
 }
 
-export default function MatchCard({ match, compact = false }: MatchCardProps) {
+export default function MatchCard({
+  match,
+  scorecard,
+  firstInnings,
+  compact = false,
+}: MatchCardProps) {
   const isLive = match.status === 'live';
   const isPaused = match.status === 'paused';
   const isSuspended = match.status === 'suspended' || match.status === 'abandoned';
   const isCompleted = match.status === 'completed';
   const isUpcoming = match.status === 'upcoming';
-  const inningsNum = match.current_innings || 1;
+  const inningsNum = scorecard?.current_innings || match.current_innings || 1;
   const isCompact = compact || isUpcoming;
+
+  const activeBattingTeamId =
+    scorecard?.batting_team_id || (inningsNum === 1 ? match.team_a_id : match.team_b_id);
+  const liveRuns = scorecard?.runs ?? 0;
+  const liveWickets = scorecard?.wickets ?? 0;
+  const scoreBurst = useScoreBurst(isLive ? scorecard : null);
+
+  const renderTeamStatus = (teamId: string | undefined) => {
+    if (isCompleted) {
+      return <span className="text-xs sm:text-sm font-bold text-slate-400">-</span>;
+    }
+    if (!isLive && !isPaused) return null;
+
+    const isCurrentlyBatting = Boolean(teamId && activeBattingTeamId === teamId);
+
+    if (isLive && isCurrentlyBatting) {
+      return (
+        <div className="relative inline-block">
+          <ScoreBurstBadge burst={scoreBurst} size="sm" />
+          <div className="flex items-center justify-end gap-1.5">
+            <span className="text-[11px] sm:text-xs font-mono font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md leading-none">
+              ({liveRuns}/{liveWickets})
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-blue-900">
+              Innings {inningsNum}
+            </span>
+          </div>
+          <div className="relative w-14 sm:w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
+            <div className="absolute top-0 bottom-0 bg-gradient-to-r from-green-500 via-green-400 to-green-600 rounded-full animate-live-bar shadow-sm shadow-green-400/50" />
+          </div>
+        </div>
+      );
+    }
+
+    if (isPaused && isCurrentlyBatting) {
+      return (
+        <div className="flex items-center justify-end gap-1.5">
+          <span className="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md leading-none">
+            ({liveRuns}/{liveWickets})
+          </span>
+          <span className="text-xs font-bold text-blue-700">Paused</span>
+        </div>
+      );
+    }
+
+    if (inningsNum === 2) {
+      const hasFirstInn = Boolean(firstInnings && (!teamId || firstInnings.batting_team_id === teamId));
+      return (
+        <div className="flex items-center justify-end gap-1">
+          {hasFirstInn && firstInnings && (
+            <span className="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-md leading-none">
+              ({firstInnings.total_runs}/{firstInnings.total_wickets})
+            </span>
+          )}
+          <span className="text-xs font-semibold text-slate-500">1st Inn Done</span>
+        </div>
+      );
+    }
+
+    return <span className="text-xs font-semibold text-slate-500">Yet to bat</span>;
+  };
 
   return (
     <Link
@@ -68,9 +142,9 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
           <span className="text-[11px] sm:text-xs text-blue-950 font-extrabold tracking-wide flex-shrink-0">
             Match #{match.match_number ?? 1}
           </span>
-          {match.status_note && (
+          {parseMatchRules(match.status_note).cleanNote && (
             <span className="text-[10px] sm:text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 truncate">
-              {match.status_note.split(' • ')[0]}
+              {parseMatchRules(match.status_note).cleanNote!.split(' • ')[0]}
             </span>
           )}
         </div>
@@ -78,7 +152,7 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
         {isPaused ? (
           <span className="text-[10px] sm:text-xs font-bold text-blue-800 bg-blue-100 border border-blue-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
             <CloudRain className="w-3 h-3" />
-            {match.status_note || 'Rain Delay'}
+            {parseMatchRules(match.status_note).cleanNote || 'Rain Delay'}
           </span>
         ) : isSuspended ? (
           <span className="text-[10px] sm:text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
@@ -149,20 +223,7 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
             </div>
           </div>
           <div className="text-right flex-shrink-0">
-            {isLive && inningsNum === 1 ? (
-              <>
-                <span className="text-xs sm:text-sm font-bold text-blue-900 block">Innings 1</span>
-                <div className="relative w-14 sm:w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
-                  <div className="absolute top-0 bottom-0 bg-gradient-to-r from-green-500 via-green-400 to-green-600 rounded-full animate-live-bar shadow-sm shadow-green-400/50" />
-                </div>
-              </>
-            ) : isLive && inningsNum === 2 ? (
-              <span className="text-xs font-semibold text-slate-500">1st Inn Done</span>
-            ) : isPaused && inningsNum === 1 ? (
-              <span className="text-xs font-bold text-blue-700">Paused</span>
-            ) : isCompleted ? (
-              <span className="text-xs sm:text-sm font-bold text-slate-400">-</span>
-            ) : null}
+            {renderTeamStatus(match.team_a?.id || match.team_a_id)}
           </div>
         </div>
 
@@ -211,20 +272,7 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
             </div>
           </div>
           <div className="text-right flex-shrink-0">
-            {isLive && inningsNum === 2 ? (
-              <>
-                <span className="text-xs sm:text-sm font-bold text-blue-900 block">Innings 2</span>
-                <div className="relative w-14 sm:w-16 h-1.5 bg-green-100 rounded-full overflow-hidden ml-auto mt-1">
-                  <div className="absolute top-0 bottom-0 bg-gradient-to-r from-green-500 via-green-400 to-green-600 rounded-full animate-live-bar shadow-sm shadow-green-400/50" />
-                </div>
-              </>
-            ) : isLive && inningsNum === 1 ? (
-              <span className="text-xs font-semibold text-slate-500">Yet to bat</span>
-            ) : isPaused && inningsNum === 2 ? (
-              <span className="text-xs font-bold text-blue-700">Paused</span>
-            ) : isCompleted ? (
-              <span className="text-xs sm:text-sm font-bold text-slate-400">-</span>
-            ) : null}
+            {renderTeamStatus(match.team_b?.id || match.team_b_id)}
           </div>
         </div>
       </div>
@@ -238,11 +286,11 @@ export default function MatchCard({ match, compact = false }: MatchCardProps) {
           <span className="text-blue-800 font-extrabold truncate">{match.win_margin}</span>
         ) : isSuspended ? (
           <span className="text-slate-600 font-bold truncate">
-            {match.status_note || match.win_margin || 'Match Suspended'}
+            {parseMatchRules(match.status_note).cleanNote || match.win_margin || 'Match Suspended'}
           </span>
         ) : isPaused ? (
           <span className="text-blue-700 font-bold truncate">
-            Play Paused — {match.status_note || 'Rain Delay'}
+            Play Paused — {parseMatchRules(match.status_note).cleanNote || 'Rain Delay'}
           </span>
         ) : isLive ? (
           <span className="text-blue-600 font-bold flex items-center gap-1">

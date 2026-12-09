@@ -74,6 +74,29 @@ body {
   animation: year-loop 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes score-burst-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.35);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.35);
+  }
+  52% {
+    opacity: 1;
+    transform: translateY(-16px) scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(1.55);
+  }
+}
+
+.animate-score-burst {
+  animation: score-burst-pop 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   height: 6px;
 }

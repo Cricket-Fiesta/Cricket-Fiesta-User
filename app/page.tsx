@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Radio, Calendar, Trophy, ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
-import { Match, Team } from '@/types/cricket';
+import { Match, Team, ScorecardSummary, Innings } from '@/types/cricket';
 import MatchCard from '@/components/MatchCard';
 
 interface MatchWithTeams extends Match {
@@ -13,6 +13,8 @@ interface MatchWithTeams extends Match {
 
 export default function UserHomePage() {
   const [matches, setMatches] = useState<MatchWithTeams[]>([]);
+  const [scorecardsByMatch, setScorecardsByMatch] = useState<Record<string, ScorecardSummary>>({});
+  const [firstInningsByMatch, setFirstInningsByMatch] = useState<Record<string, Innings>>({});
   const [loading, setLoading] = useState(true);
   const upcomingScrollRef = useRef<HTMLDivElement>(null);
   const resultsScrollRef = useRef<HTMLDivElement>(null);
@@ -25,10 +27,19 @@ export default function UserHomePage() {
   };
 
   const loadMatches = async () => {
-    const { data } = await supabase
-      .from('matches')
-      .select('*, team_a:team_a_id(*), team_b:team_b_id(*)')
-      .order('match_number', { ascending: true });
+    const [{ data }, { data: scData }, { data: innData }] = await Promise.all([
+      supabase
+        .from('matches')
+        .select('*, team_a:team_a_id(*), team_b:team_b_id(*)')
+        .order('match_number', { ascending: true }),
+      supabase
+        .from('scorecards')
+        .select('match_id, current_innings, batting_team_id, bowling_team_id, runs, wickets, overs, target_runs'),
+      supabase
+        .from('innings')
+        .select('match_id, innings_number, batting_team_id, bowling_team_id, total_runs, total_wickets, total_overs_bowled')
+        .eq('innings_number', 1),
+    ]);
 
     if (data) {
       // Sort strictly from Match 1 to the end (ascending numerical order)
@@ -51,15 +62,60 @@ export default function UserHomePage() {
 
       setMatches(enhanced as any);
     }
+
+    if (scData) {
+      const scMap: Record<string, ScorecardSummary> = {};
+      scData.forEach((sc: any) => {
+        if (sc.match_id) scMap[sc.match_id] = sc as ScorecardSummary;
+      });
+      setScorecardsByMatch(scMap);
+    }
+
+    if (innData) {
+      const innMap: Record<string, Innings> = {};
+      innData.forEach((inn: any) => {
+        if (inn.match_id) innMap[inn.match_id] = inn as Innings;
+      });
+      setFirstInningsByMatch(innMap);
+    }
+
     setLoading(false);
+  };
+
+  const refreshScorecardsAndInnings = async () => {
+    const [{ data: scData }, { data: innData }] = await Promise.all([
+      supabase
+        .from('scorecards')
+        .select('match_id, current_innings, batting_team_id, bowling_team_id, runs, wickets, overs, target_runs'),
+      supabase
+        .from('innings')
+        .select('match_id, innings_number, batting_team_id, bowling_team_id, total_runs, total_wickets, total_overs_bowled')
+        .eq('innings_number', 1),
+    ]);
+
+    if (scData) {
+      const scMap: Record<string, ScorecardSummary> = {};
+      scData.forEach((sc: any) => {
+        if (sc.match_id) scMap[sc.match_id] = sc as ScorecardSummary;
+      });
+      setScorecardsByMatch(scMap);
+    }
+
+    if (innData) {
+      const innMap: Record<string, Innings> = {};
+      innData.forEach((inn: any) => {
+        if (inn.match_id) innMap[inn.match_id] = inn as Innings;
+      });
+      setFirstInningsByMatch(innMap);
+    }
   };
 
   useEffect(() => {
     loadMatches();
 
-    // Realtime sync when match status changes (live, paused, suspended, completed)
+    // Realtime sync when match status, live scorecards, deliveries, or innings update
     const channel = supabase
-      .channel('home-matches')
+      .channel(`home-matches-live-${Date.now()}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'matches' },
@@ -67,9 +123,65 @@ export default function UserHomePage() {
           loadMatches();
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'scorecards' },
+        (payload) => {
+          const updated = payload.new as ScorecardSummary | undefined;
+          if (updated && updated.match_id) {
+            setScorecardsByMatch((prev) => ({
+              ...prev,
+              [updated.match_id]: updated,
+            }));
+          } else {
+            refreshScorecardsAndInnings();
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'deliveries' },
+        () => {
+          refreshScorecardsAndInnings();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'innings' },
+        (payload) => {
+          const updatedInn = payload.new as Innings | undefined;
+          if (updatedInn && updatedInn.match_id && updatedInn.innings_number === 1) {
+            setFirstInningsByMatch((prev) => ({
+              ...prev,
+              [updatedInn.match_id]: updatedInn,
+            }));
+          } else {
+            refreshScorecardsAndInnings();
+          }
+        }
+      )
       .subscribe();
 
+    // Resilient background sync every 3s so mobile/WebSocket drops still update live
+    const pollTimer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadMatches();
+      }
+    }, 3000);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadMatches();
+      }
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
     return () => {
+      clearInterval(pollTimer);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       supabase.removeChannel(channel);
     };
   }, []);
@@ -84,12 +196,12 @@ export default function UserHomePage() {
     <div className="space-y-8">
       {/* Live Matches Section */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-extrabold text-blue-950 flex items-center gap-2">
-            <Radio className="w-5 h-5 text-blue-600" />
-            Live Matches Now
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base sm:text-xl font-extrabold text-blue-950 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
+            <Radio className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0" />
+            <span>Live Matches Now</span>
           </h2>
-          <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+          <span className="text-[11px] sm:text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
             {liveMatches.length} Ongoing
           </span>
         </div>
@@ -103,7 +215,12 @@ export default function UserHomePage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {liveMatches.map((m) => (
-              <MatchCard key={m.id} match={m} />
+              <MatchCard
+                key={m.id}
+                match={m}
+                scorecard={scorecardsByMatch[m.id]}
+                firstInnings={firstInningsByMatch[m.id]}
+              />
             ))}
           </div>
         )}
@@ -111,19 +228,19 @@ export default function UserHomePage() {
 
       {/* Upcoming Fixtures Section (Horizontal Scroll from Match 1 to End) */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-extrabold text-blue-950 flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-blue-600" />
-              Upcoming Fixtures
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <h2 className="text-base sm:text-xl font-extrabold text-blue-950 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
+              <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0" />
+              <span>Upcoming Fixtures</span>
             </h2>
-            <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+            <span className="text-[11px] sm:text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
               {upcomingMatches.length} Matches
             </span>
           </div>
 
           {upcomingMatches.length > 0 && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
               <button
                 onClick={() => scrollContainer(upcomingScrollRef, 'left')}
                 className="p-1.5 rounded-lg border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 shadow-sm transition"
@@ -166,18 +283,18 @@ export default function UserHomePage() {
       {/* Completed & Suspended Matches Section */}
       {completedMatches.length > 0 && (
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-extrabold text-blue-950 flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-blue-600" />
-                Recent Results
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <h2 className="text-base sm:text-xl font-extrabold text-blue-950 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
+                <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0" />
+                <span>Recent Results</span>
               </h2>
-              <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+              <span className="text-[11px] sm:text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
                 {completedMatches.length} Results
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
               <button
                 onClick={() => scrollContainer(resultsScrollRef, 'left')}
                 className="p-1.5 rounded-lg border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 shadow-sm transition"

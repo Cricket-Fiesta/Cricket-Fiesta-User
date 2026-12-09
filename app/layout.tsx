@@ -17,11 +17,16 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="bg-[#f5f9ff] text-blue-950 min-h-screen">
+      <body className="bg-[#f5f9ff] text-blue-950 min-h-screen flex flex-col">
         <Navbar />
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {children}
         </main>
+        <footer className="border-t border-blue-100 bg-white/70 backdrop-blur-sm py-4 mt-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-xs font-semibold text-slate-500">
+            Powered by <span className="font-extrabold text-blue-900">CSSA</span>
+          </div>
+        </footer>
       </body>
     </html>
   );
