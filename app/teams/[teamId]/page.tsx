@@ -22,11 +22,16 @@ export default function TeamSquadPage() {
       setLoading(true);
       const [teamRes, playersRes] = await Promise.all([
         supabase.from('teams').select('*').eq('id', teamId).single(),
-        supabase.from('players').select('*').eq('team_id', teamId).order('name'),
+        supabase.from('players').select('*').eq('team_id', teamId).order('created_at', { ascending: true }),
       ]);
 
       if (teamRes.data) setTeam(teamRes.data);
-      if (playersRes.data) setPlayers(playersRes.data);
+      if (playersRes.data) {
+        const sorted = [...playersRes.data].sort(
+          (a: Player, b: Player) => (a.jersey_number ?? 999) - (b.jersey_number ?? 999)
+        );
+        setPlayers(sorted);
+      }
       setLoading(false);
     }
 

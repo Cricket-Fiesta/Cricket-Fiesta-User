@@ -4,7 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { Play, Calendar, CloudRain, Ban, Trophy } from 'lucide-react';
 import { Match, Team, ScorecardSummary, Innings } from '@/types/cricket';
-import { parseMatchRules } from '@/lib/matchRules';
+import { getMatchBallsPerOver, getMatchDlsState, getMatchMaxWickets, parseMatchRules } from '@/lib/matchRules';
+import { calculateDlsParScore } from '@/lib/dls';
 import { useScoreBurst } from '@/lib/useScoreBurst';
 import ScoreBurstBadge from './ScoreBurstBadge';
 import TeamLogo from './TeamLogo';
@@ -66,6 +67,21 @@ export default function MatchCard({
   const liveRuns = scorecard?.runs ?? 0;
   const liveWickets = scorecard?.wickets ?? 0;
   const scoreBurst = useScoreBurst(isLive ? scorecard : null);
+  const dlsState = getMatchDlsState(match);
+  const cardDlsPar =
+    dlsState?.enabled && (isLive || isPaused) && inningsNum === 2 && firstInnings && scorecard
+      ? calculateDlsParScore({
+          team1Runs: firstInnings.total_runs,
+          currentOvers: scorecard.overs,
+          currentWickets: scorecard.wickets,
+          currentTotalOvers: match.total_overs || 20,
+          originalOvers: dlsState.originalOvers || match.total_overs || 20,
+          ballsPerOver: getMatchBallsPerOver(match),
+          maxWickets: getMatchMaxWickets(match),
+          inn1Resources: dlsState.inn1Resources,
+          inn2Resources: dlsState.inn2Resources,
+        })
+      : null;
 
   const renderTeamStatus = (teamId: string | undefined) => {
     if (isCompleted) {
@@ -142,6 +158,11 @@ export default function MatchCard({
           <span className="text-[11px] sm:text-xs text-blue-950 font-extrabold tracking-wide flex-shrink-0">
             Match #{match.match_number ?? 1}
           </span>
+          {dlsState?.enabled && (
+            <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-blue-600 text-white flex-shrink-0">
+              DLS
+            </span>
+          )}
           {parseMatchRules(match.status_note).cleanNote && (
             <span className="text-[10px] sm:text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 truncate">
               {parseMatchRules(match.status_note).cleanNote!.split(' • ')[0]}
@@ -290,12 +311,16 @@ export default function MatchCard({
           </span>
         ) : isPaused ? (
           <span className="text-blue-700 font-bold truncate">
-            Play Paused — {parseMatchRules(match.status_note).cleanNote || 'Rain Delay'}
+            {cardDlsPar
+              ? `${parseMatchRules(match.status_note).cleanNote || 'Rain Delay'} • DLS Par: ${cardDlsPar.parScore}`
+              : `Play Paused — ${parseMatchRules(match.status_note).cleanNote || 'Rain Delay'}`}
           </span>
         ) : isLive ? (
-          <span className="text-blue-600 font-bold flex items-center gap-1">
-            <Play className="w-3 h-3 fill-blue-600" />
-            View live scorecard
+          <span className="text-blue-600 font-bold flex items-center gap-1.5 truncate">
+            <Play className="w-3 h-3 fill-blue-600 flex-shrink-0" />
+            <span>
+              {cardDlsPar ? `View live • DLS Par ${cardDlsPar.parScore}` : 'View live scorecard'}
+            </span>
           </span>
         ) : (
           <span className="text-slate-500 font-medium flex items-center gap-1.5 truncate">
