@@ -5,12 +5,172 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Activity, CloudRain, Ban, Trophy, Calendar, MapPin } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
-import { Match, Team, ScorecardSummary, Delivery, Innings } from '@/types/cricket';
+import { Match, Team, Player, ScorecardSummary, Delivery, Innings } from '@/types/cricket';
 import { getMatchBallsPerOver, getMatchDlsState, getMatchMaxWickets, parseMatchRules } from '@/lib/matchRules';
 import { calculateDlsParScore } from '@/lib/dls';
 import { useScoreBurst } from '@/lib/useScoreBurst';
 import ScoreBurstBadge from '@/components/ScoreBurstBadge';
 import TeamLogo from '@/components/TeamLogo';
+
+interface BattingScorecardPlayer {
+  playerId: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  dismissal: string | null;
+}
+
+interface BowlingScorecardPlayer {
+  playerId: string;
+  balls: number;
+  overs: string;
+  maidens: number;
+  runs: number;
+  wickets: number;
+  economy: string;
+}
+
+interface BattingScorecard {
+  inningsNumber: number;
+  teamId: string | null;
+  batters: BattingScorecardPlayer[];
+  bowlers: BowlingScorecardPlayer[];
+  runs: number;
+  wickets: number;
+  overs: string;
+  extras: number;
+}
+
+function getDismissalText(delivery: Delivery, players: Player[]): string {
+  const wicketType = (delivery.wicket_type || 'out').trim().toLowerCase().replace(/[_-]+/g, ' ');
+  const bowlerName = players.find((player) => player.id === delivery.bowler_id)?.name;
+  const fielderName = players.find((player) => player.id === delivery.fielder_id)?.name;
+
+  if (wicketType === 'bowled') return bowlerName ? `b ${bowlerName}` : 'Bowled';
+  if (wicketType === 'lbw') return bowlerName ? `lbw b ${bowlerName}` : 'lbw';
+  if (wicketType === 'caught') {
+    return [fielderName ? `c ${fielderName}` : 'Caught', bowlerName ? `b ${bowlerName}` : '']
+      .filter(Boolean)
+      .join(' ');
+  }
+  if (wicketType === 'run out') return fielderName ? `run out (${fielderName})` : 'run out';
+  if (wicketType === 'stumped') {
+    return [fielderName ? `st ${fielderName}` : 'Stumped', bowlerName ? `b ${bowlerName}` : '']
+      .filter(Boolean)
+      .join(' ');
+  }
+  if (wicketType === 'hit wicket') return bowlerName ? `hit wicket b ${bowlerName}` : 'Hit wicket';
+
+  return wicketType.charAt(0).toUpperCase() + wicketType.slice(1);
+}
+
+function buildBattingScorecard(
+  inningsNumber: number,
+  teamId: string | null,
+  deliveries: Delivery[],
+  players: Player[],
+  ballsPerOver: number,
+  totals: { runs?: number | null; wickets?: number | null; overs?: number | null },
+  currentBatterIds: Array<string | undefined>
+): BattingScorecard {
+  const batters = new Map<string, BattingScorecardPlayer>();
+  const ensureBatter = (playerId?: string | null) => {
+    if (!playerId) return undefined;
+    if (!batters.has(playerId)) {
+      batters.set(playerId, {
+        playerId,
+        runs: 0,
+        balls: 0,
+        fours: 0,
+        sixes: 0,
+        dismissal: null,
+      });
+    }
+    return batters.get(playerId);
+  };
+
+  deliveries.forEach((delivery) => {
+    const batter = ensureBatter(delivery.batter_id);
+    ensureBatter(delivery.non_striker_id);
+    if (batter) {
+      batter.runs += delivery.batter_runs || 0;
+      if (delivery.extra_type !== 'wide') batter.balls += 1;
+      if (delivery.batter_runs === 4) batter.fours += 1;
+      if (delivery.batter_runs === 6) batter.sixes += 1;
+    }
+
+    if (delivery.is_wicket && delivery.dismissed_player_id) {
+      const dismissedBatter = ensureBatter(delivery.dismissed_player_id);
+      if (dismissedBatter) dismissedBatter.dismissal = getDismissalText(delivery, players);
+    }
+  });
+
+  currentBatterIds.forEach(ensureBatter);
+
+  const bowlers = new Map<
+    string,
+    {
+      balls: number;
+      runs: number;
+      wickets: number;
+      overs: Map<number, { balls: number; teamRuns: number }>;
+    }
+  >();
+  deliveries.forEach((delivery) => {
+    if (!delivery.bowler_id) return;
+    let bowler = bowlers.get(delivery.bowler_id);
+    if (!bowler) {
+      bowler = { balls: 0, runs: 0, wickets: 0, overs: new Map() };
+      bowlers.set(delivery.bowler_id, bowler);
+    }
+
+    let over = bowler.overs.get(delivery.over_number);
+    if (!over) {
+      over = { balls: 0, teamRuns: 0 };
+      bowler.overs.set(delivery.over_number, over);
+    }
+
+    const isLegalBall = delivery.extra_type !== 'wide' && delivery.extra_type !== 'no_ball';
+    if (isLegalBall) {
+      bowler.balls += 1;
+      over.balls += 1;
+    }
+    bowler.runs += getBowlerRunsConceded(delivery);
+    bowler.wickets += isBowlerCreditedWicket(delivery) ? 1 : 0;
+    over.teamRuns += (delivery.batter_runs || 0) + (delivery.extra_runs || 0);
+  });
+
+  const extras = deliveries.reduce((total, delivery) => total + (delivery.extra_runs || 0), 0);
+  const calculatedRuns =
+    Array.from(batters.values()).reduce((total, batter) => total + batter.runs, 0) + extras;
+  const legalBalls = deliveries.filter((delivery) => delivery.extra_type !== 'wide' && delivery.extra_type !== 'no_ball').length;
+  const calculatedOvers = `${Math.floor(legalBalls / ballsPerOver)}.${legalBalls % ballsPerOver}`;
+
+  return {
+    inningsNumber,
+    teamId,
+    batters: Array.from(batters.values()),
+    bowlers: Array.from(bowlers, ([playerId, figures]) => ({
+      playerId,
+      balls: figures.balls,
+      overs: `${Math.floor(figures.balls / ballsPerOver)}.${figures.balls % ballsPerOver}`,
+      maidens: Array.from(figures.overs.values()).filter(
+        (over) => over.balls >= ballsPerOver && over.teamRuns === 0
+      ).length,
+      runs: figures.runs,
+      wickets: figures.wickets,
+      economy:
+        figures.balls > 0
+          ? (figures.runs / (figures.balls / ballsPerOver)).toFixed(2)
+          : '0.00',
+    })),
+    runs: totals.runs ?? calculatedRuns,
+    wickets: totals.wickets ?? deliveries.filter((delivery) => delivery.is_wicket).length,
+    overs: totals.overs == null ? calculatedOvers : Number(totals.overs).toFixed(1),
+    extras,
+  };
+}
 
 function formatLiveDate(dateStr?: string | null): string | null {
   if (!dateStr) return null;
@@ -39,6 +199,19 @@ function safeTime(dateStr?: string | null): number {
   }
 }
 
+function getBowlerRunsConceded(delivery: Delivery): number {
+  return (
+    delivery.batter_runs +
+    (delivery.extra_type === 'wide' || delivery.extra_type === 'no_ball'
+      ? delivery.extra_runs
+      : 0)
+  );
+}
+
+function isBowlerCreditedWicket(delivery: Delivery): boolean {
+  return delivery.is_wicket && !/run[\s_-]?out/i.test(delivery.wicket_type || '');
+}
+
 export default function LiveMatchView() {
   const params = useParams();
   const matchId = params.matchId as string;
@@ -49,7 +222,10 @@ export default function LiveMatchView() {
   const [scorecard, setScorecard] = useState<ScorecardSummary | null>(null);
   const [firstInnings, setFirstInnings] = useState<Innings | null>(null);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedScorecardInnings, setSelectedScorecardInnings] = useState<number | null>(null);
+  const [showWinCelebration, setShowWinCelebration] = useState(false);
 
   useEffect(() => {
     async function loadData(showLoader = false) {
@@ -63,7 +239,7 @@ export default function LiveMatchView() {
       if (matchData) {
         setMatch(matchData);
 
-        const [tA, tB, sc, inn1, del] = await Promise.all([
+        const [tA, tB, sc, inn1, del, players] = await Promise.all([
           supabase.from('teams').select('*').eq('id', matchData.team_a_id).single(),
           supabase.from('teams').select('*').eq('id', matchData.team_b_id).single(),
           supabase.from('scorecards').select('*').eq('match_id', matchId).maybeSingle(),
@@ -77,8 +253,11 @@ export default function LiveMatchView() {
             .from('deliveries')
             .select('*')
             .eq('match_id', matchId)
-            .order('created_at', { ascending: false })
-            .limit(60),
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('players')
+            .select('id, team_id, name, jersey_number, role, batting_style, bowling_style, photo_url, is_captain, is_wicket_keeper, created_at')
+            .in('team_id', [matchData.team_a_id, matchData.team_b_id]),
         ]);
 
         if (tA.data) setTeamA(tA.data);
@@ -86,6 +265,7 @@ export default function LiveMatchView() {
         if (sc.data) setScorecard(sc.data);
         if (inn1.data) setFirstInnings(inn1.data);
         if (del.data) setDeliveries(del.data);
+        if (players.data) setPlayers(players.data);
       }
       if (showLoader) setLoading(false);
     }
@@ -119,7 +299,12 @@ export default function LiveMatchView() {
           { event: 'INSERT', schema: 'public', table: 'deliveries', filter: `match_id=eq.${matchId}` },
           (payload) => {
             if (payload.new) {
-              setDeliveries((prev) => [payload.new as Delivery, ...prev.slice(0, 59)]);
+            const incoming = payload.new as Delivery;
+            setDeliveries((prev) =>
+              prev.some((delivery) => delivery.id === incoming.id)
+                ? prev
+                : [incoming, ...prev]
+            );
             }
           }
         )
@@ -158,6 +343,14 @@ export default function LiveMatchView() {
       };
     }
   }, [matchId]);
+
+  useEffect(() => {
+    if (match?.status !== 'completed') return;
+
+    setShowWinCelebration(true);
+    const timer = window.setTimeout(() => setShowWinCelebration(false), 5200);
+    return () => window.clearTimeout(timer);
+  }, [match?.status]);
 
   const recentBallsList = scorecard?.recent_balls
     ? scorecard.recent_balls.split(',').filter(Boolean)
@@ -320,6 +513,120 @@ export default function LiveMatchView() {
     return [];
   }, [deliveries, scorecard?.recent_balls, ballsPerOver]);
 
+  const currentTimelineDeliveries = React.useMemo(() => {
+    const chronological = [...deliveries].sort(
+      (a, b) => safeTime(a.created_at) - safeTime(b.created_at)
+    );
+    if (scorecard?.current_innings === 2 && firstInnings?.created_at) {
+      const firstInningsEnd = safeTime(firstInnings.created_at);
+      return chronological.filter(
+        (delivery) => safeTime(delivery.created_at) > firstInningsEnd
+      );
+    }
+    return chronological;
+  }, [deliveries, firstInnings?.created_at, scorecard?.current_innings]);
+
+  const bowlingFiguresByOver = React.useMemo(() => {
+    const figures = new Map<
+      number,
+      { bowlerId: string | null; runs: number; wickets: number }
+    >();
+    for (const delivery of currentTimelineDeliveries) {
+      const current = figures.get(delivery.over_number) || {
+        bowlerId: null,
+        runs: 0,
+        wickets: 0,
+      };
+      figures.set(delivery.over_number, {
+        bowlerId: delivery.bowler_id || current.bowlerId,
+        runs: current.runs + getBowlerRunsConceded(delivery),
+        wickets: current.wickets + (isBowlerCreditedWicket(delivery) ? 1 : 0),
+      });
+    }
+    return figures;
+  }, [currentTimelineDeliveries]);
+
+  const battingScorecards = React.useMemo(() => {
+    const currentInningsNumber = scorecard?.current_innings || match?.current_innings || 1;
+    const tossWinnerTeamId = match?.toss_won_by;
+    const tossBattingTeamId =
+      match?.elected_to === 'bat'
+        ? tossWinnerTeamId
+        : tossWinnerTeamId === teamA?.id
+        ? teamB?.id
+        : tossWinnerTeamId === teamB?.id
+        ? teamA?.id
+        : undefined;
+    const firstTeamId =
+      firstInnings?.batting_team_id ||
+      (currentInningsNumber === 1 ? scorecard?.batting_team_id : scorecard?.bowling_team_id) ||
+      tossBattingTeamId ||
+      null;
+    const secondTeamId =
+      firstInnings?.bowling_team_id ||
+      (currentInningsNumber === 1 ? scorecard?.bowling_team_id : scorecard?.batting_team_id) ||
+      (firstTeamId === teamA?.id ? teamB?.id : firstTeamId === teamB?.id ? teamA?.id : null) ||
+      null;
+    const playerTeams = new Map(players.map((player) => [player.id, player.team_id]));
+    const chronological = [...deliveries].sort(
+      (a, b) => safeTime(a.created_at) - safeTime(b.created_at)
+    );
+    const firstInningsDeliveries = chronological.filter(
+      (delivery) => playerTeams.get(delivery.batter_id) === firstTeamId
+    );
+    const secondInningsDeliveries = chronological.filter(
+      (delivery) => playerTeams.get(delivery.batter_id) === secondTeamId
+    );
+    const firstTotals = firstInnings
+      ? {
+          runs: firstInnings.total_runs,
+          wickets: firstInnings.total_wickets,
+          overs: firstInnings.total_overs_bowled,
+        }
+      : currentInningsNumber === 1 && scorecard
+      ? { runs: scorecard.runs, wickets: scorecard.wickets, overs: scorecard.overs }
+      : {};
+    const secondTotals =
+      currentInningsNumber === 2 && scorecard
+        ? { runs: scorecard.runs, wickets: scorecard.wickets, overs: scorecard.overs }
+        : {};
+
+    return [
+      buildBattingScorecard(
+        1,
+        firstTeamId,
+        firstInningsDeliveries,
+        players,
+        ballsPerOver,
+        firstTotals,
+        currentInningsNumber === 1
+          ? [scorecard?.striker_id, scorecard?.non_striker_id]
+          : []
+      ),
+      buildBattingScorecard(
+        2,
+        secondTeamId,
+        secondInningsDeliveries,
+        players,
+        ballsPerOver,
+        secondTotals,
+        currentInningsNumber === 2
+          ? [scorecard?.striker_id, scorecard?.non_striker_id]
+          : []
+      ),
+    ];
+  }, [ballsPerOver, deliveries, firstInnings, match, players, scorecard, teamA?.id, teamB?.id]);
+
+  const currentInningsNumber = scorecard?.current_innings || match?.current_innings || 1;
+  const activeBattingScorecard =
+    battingScorecards.find(
+      (inningsCard) => inningsCard.inningsNumber === (selectedScorecardInnings ?? currentInningsNumber)
+    ) || battingScorecards[0];
+  const activeBattingTeam = [teamA, teamB].find(
+    (team) => team?.id === activeBattingScorecard?.teamId
+  );
+  const activeBowlingTeam = activeBattingTeam?.id === teamA?.id ? teamB : teamA;
+
   if (loading) {
     return (
       <div className="max-w-md mx-auto text-center py-24 text-slate-500 flex flex-col items-center gap-3">
@@ -352,6 +659,9 @@ export default function LiveMatchView() {
 
   const battingTeam = scorecard?.batting_team_id === teamA?.id ? teamA : teamB;
   const bowlingTeam = scorecard?.batting_team_id === teamA?.id ? teamB : teamA;
+  const striker = players.find((player) => player.id === scorecard?.striker_id);
+  const nonStriker = players.find((player) => player.id === scorecard?.non_striker_id);
+  const currentBowler = players.find((player) => player.id === scorecard?.bowler_id);
 
   const totalOversLimit = match?.total_overs || 20;
   const maxBalls = totalOversLimit * ballsPerOver;
@@ -391,8 +701,106 @@ export default function LiveMatchView() {
       ? ((runsNeeded / ballsRemaining) * ballsPerOver).toFixed(2)
       : '0.00';
 
+  const getTeamInningsScore = (team: Team | null) => {
+    if (!team) return null;
+    if (scorecard?.batting_team_id === team.id && scorecard) {
+      return {
+        runs: scorecard.runs,
+        wickets: scorecard.wickets,
+        overs: scorecard.overs,
+        isCurrent: true,
+      };
+    }
+    if (firstInnings?.batting_team_id === team.id) {
+      return {
+        runs: firstInnings.total_runs,
+        wickets: firstInnings.total_wickets,
+        overs: Number(firstInnings.total_overs_bowled || 0),
+        isCurrent: false,
+      };
+    }
+    return null;
+  };
+  const teamAScore = getTeamInningsScore(teamA);
+  const teamBScore = getTeamInningsScore(teamB);
+  const teamAIsBatting = battingTeam?.id === teamA?.id;
+  const teamBIsBatting = battingTeam?.id === teamB?.id;
+  const winnerTeam =
+    match?.winner_team_id === teamA?.id
+      ? teamA
+      : match?.winner_team_id === teamB?.id
+      ? teamB
+      : null;
+  const fireworkBursts = [
+    { left: '18%', top: '25%', delay: 0.1 },
+    { left: '50%', top: '18%', delay: 0.75 },
+    { left: '82%', top: '27%', delay: 1.4 },
+  ];
+  const fireworkColors = [
+    'bg-blue-500 text-blue-500',
+    'bg-red-500 text-red-500',
+    'bg-yellow-400 text-yellow-400',
+  ];
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      {showWinCelebration && (
+        <div className="pointer-events-none fixed inset-0 z-[100] overflow-hidden" aria-hidden="true">
+          {Array.from({ length: 54 }, (_, index) => {
+            const left = (index * 37 + 11) % 100;
+            const delay = (index % 9) * 0.14;
+            const duration = 2.8 + (index % 4) * 0.3;
+            const color = index % 3 === 0 ? 'bg-blue-500' : index % 3 === 1 ? 'bg-red-500' : 'bg-yellow-400';
+            const shape =
+              index % 5 === 0
+                ? 'h-4 w-4 rounded-full'
+                : index % 3 === 0
+                ? 'h-7 w-4 rounded-[70%_0_70%_0]'
+                : 'h-6 w-3 rounded-[70%_0_70%_0]';
+
+            return (
+              <span
+                key={index}
+                className={`animate-win-confetti absolute ${shape} ${color} shadow-lg shadow-green-400/70`}
+                style={{
+                  left: `${left}%`,
+                  top: '-5vh',
+                  animationDelay: `${delay}s`,
+                  animationDuration: `${duration}s`,
+                }}
+              />
+            );
+          })}
+          {fireworkBursts.map((burst, burstIndex) => (
+            <div
+              key={`firework-${burstIndex}`}
+              className="firework-burst absolute"
+              style={{ left: burst.left, top: burst.top }}
+            >
+              {Array.from({ length: 12 }, (_, sparkIndex) => (
+                <span
+                  key={sparkIndex}
+                  className={`firework-particle firework-angle-${sparkIndex} ${fireworkColors[(sparkIndex + burstIndex) % fireworkColors.length]}`}
+                  style={{ animationDelay: `${burst.delay}s` }}
+                />
+              ))}
+            </div>
+          ))}
+          {winnerTeam && (
+            <div className="animate-winner-rise absolute top-1/2 z-10 w-max max-w-[90vw] rounded-3xl border-2 border-blue-200 bg-white/95 px-7 py-5 text-center text-blue-800 shadow-2xl shadow-blue-900/30 sm:px-10 sm:py-7">
+              <span className="inline-flex items-center gap-2 text-sm font-black uppercase tracking-[0.3em] text-blue-600 sm:text-base">
+                <Trophy className="h-5 w-5 text-yellow-500" />
+                Winner
+                <Trophy className="h-5 w-5 text-yellow-500" />
+              </span>
+              <p className="mt-2 break-words text-2xl font-black text-blue-800 drop-shadow sm:text-4xl">
+                {winnerTeam.name}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Top Header */}
       <div className="flex items-center justify-between">
         <Link
@@ -637,103 +1045,178 @@ export default function LiveMatchView() {
               </div>
             </div>
 
-            {/* Both Teams Score Rows */}
-            <div className="divide-y divide-slate-100 px-5 sm:px-6 py-2">
-              {/* Currently Batting Team Row (Highlighted) */}
-              <div className="py-4 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5 min-w-0">
+            <div
+              className={`grid items-center gap-2 px-3 py-4 sm:gap-4 sm:px-5 sm:py-5 ${
+                teamAIsBatting
+                  ? 'grid-cols-[minmax(0,1.25fr)_auto_minmax(0,0.75fr)]'
+                  : 'grid-cols-[minmax(0,0.75fr)_auto_minmax(0,1.25fr)]'
+              }`}
+            >
+              <div
+                className={`min-w-0 rounded-2xl border transition-all duration-500 ${
+                  teamAIsBatting
+                    ? 'border-blue-200 bg-blue-50/80 p-4 shadow-sm sm:p-6'
+                    : 'border-slate-100 bg-slate-50/70 p-2.5 sm:p-3.5'
+                }`}
+              >
+                <div className="flex min-w-0 flex-col items-start gap-1.5">
                   <TeamLogo
-                    name={battingTeam?.name || 'Batting Team'}
-                    shortName={battingTeam?.short_name || 'BAT'}
-                    logoUrl={battingTeam?.logo_url}
-                    size={52}
+                    name={teamA?.name || 'Team A'}
+                    shortName={teamA?.short_name || 'A'}
+                    logoUrl={teamA?.logo_url}
+                    size={teamAIsBatting ? 48 : 32}
                   />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-lg sm:text-2xl font-black text-blue-950 truncate">
-                        {battingTeam?.name}
-                      </h2>
-                      {!isCompleted && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Batting
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                      {battingTeam?.short_name && (
-                        <span className="font-mono font-bold text-blue-600">
-                          {battingTeam.short_name}
-                        </span>
-                      )}
-                      {battingTeam?.academic_year && (
-                        <span>• {battingTeam.academic_year}</span>
-                      )}
-                    </div>
+                  <div className="w-full min-w-0">
+                    <h2
+                      className={`break-words text-left font-black leading-tight text-blue-950 ${
+                        teamAIsBatting ? 'text-base sm:text-xl' : 'text-xs sm:text-sm'
+                      }`}
+                    >
+                      {teamA?.name || 'Team A'}
+                    </h2>
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      {teamA?.short_name}
+                    </span>
                   </div>
                 </div>
-
-                <div className="text-right flex-shrink-0 relative">
-                  <ScoreBurstBadge burst={scoreBurst} size="lg" />
-                  <div className="text-3xl sm:text-5xl font-black text-blue-950 tracking-tight leading-none">
-                    {scorecard?.runs ?? 0}
-                    <span className="text-blue-500">/{scorecard?.wickets ?? 0}</span>
+                {teamAIsBatting && !isCompleted && (
+                  <span className="mt-2 inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider text-emerald-700">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    Batting
+                  </span>
+                )}
+                {teamAScore ? (
+                  <div className={`relative mt-2 ${teamAIsBatting ? 'sm:mt-3' : ''}`}>
+                    {teamAScore.isCurrent && <ScoreBurstBadge burst={scoreBurst} size="lg" />}
+                    <div
+                      className={`font-black leading-none tracking-tight text-blue-950 ${
+                        teamAIsBatting ? 'text-4xl sm:text-6xl' : 'text-lg sm:text-2xl'
+                      }`}
+                    >
+                      {teamAScore.runs}
+                      <span className="text-blue-500">/{teamAScore.wickets}</span>
+                    </div>
+                    <div className="mt-1 font-mono text-[10px] font-semibold text-slate-500 sm:text-xs">
+                      {teamAScore.overs.toFixed(1)} ov
+                      {!teamAScore.isCurrent && ' · 1st innings'}
+                    </div>
                   </div>
-                  <div className="text-xs sm:text-sm font-semibold text-slate-500 mt-1 font-mono">
-                    {scorecard?.overs.toFixed(1) ?? '0.0'} / {totalOversLimit} ov
-                  </div>
-                </div>
+                ) : (
+                  <div className="mt-2 text-xs font-semibold text-slate-400">Yet to bat</div>
+                )}
               </div>
 
-              {/* Other / Bowling Team Row */}
-              <div className="py-3.5 flex items-center justify-between gap-4 opacity-90">
-                <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex items-center justify-center">
+                <span className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-black tracking-wider text-slate-400 shadow-sm sm:px-3 sm:text-xs">
+                  VS
+                </span>
+              </div>
+
+              <div
+                className={`min-w-0 rounded-2xl border text-right transition-all duration-500 ${
+                  teamBIsBatting
+                    ? 'border-blue-200 bg-blue-50/80 p-4 shadow-sm sm:p-6'
+                    : 'border-slate-100 bg-slate-50/70 p-2.5 sm:p-3.5'
+                }`}
+              >
+                <div className="flex min-w-0 flex-col items-end gap-1.5">
                   <TeamLogo
-                    name={bowlingTeam?.name || 'Bowling Team'}
-                    shortName={bowlingTeam?.short_name || 'BWL'}
-                    logoUrl={bowlingTeam?.logo_url}
-                    size={44}
+                    name={teamB?.name || 'Team B'}
+                    shortName={teamB?.short_name || 'B'}
+                    logoUrl={teamB?.logo_url}
+                    size={teamBIsBatting ? 48 : 32}
                   />
-                  <div className="min-w-0">
-                    <h3 className="text-base sm:text-lg font-bold text-slate-800 truncate">
-                      {bowlingTeam?.name}
-                    </h3>
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                      {bowlingTeam?.short_name && (
-                        <span className="font-mono font-semibold text-slate-600">
-                          {bowlingTeam.short_name}
-                        </span>
-                      )}
-                      {bowlingTeam?.academic_year && (
-                        <span>• {bowlingTeam.academic_year}</span>
-                      )}
-                    </div>
+                  <div className="w-full min-w-0">
+                    <h2
+                      className={`break-words text-right font-black leading-tight text-blue-950 ${
+                        teamBIsBatting ? 'text-base sm:text-xl' : 'text-xs sm:text-sm'
+                      }`}
+                    >
+                      {teamB?.name || 'Team B'}
+                    </h2>
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      {teamB?.short_name}
+                    </span>
                   </div>
                 </div>
-
-                <div className="text-right flex-shrink-0">
-                  {(scorecard?.current_innings || 1) === 2 && firstInnings ? (
-                    <>
-                      <div className="text-xl sm:text-2xl font-extrabold text-slate-700 leading-none">
-                        {firstInnings.total_runs}
-                        <span className="text-slate-400">/{firstInnings.total_wickets}</span>
-                      </div>
-                      <div className="text-xs font-medium text-slate-400 mt-1 font-mono">
-                        {Number(firstInnings.total_overs_bowled || 0).toFixed(1)} ov (1st Inn)
-                      </div>
-                    </>
-                  ) : (scorecard?.current_innings || 1) === 2 && scorecard?.target_runs ? (
-                    <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
-                      Target: {scorecard.target_runs}
-                    </span>
-                  ) : (
-                    <span className="text-xs font-semibold text-slate-400 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
-                      Yet to bat
-                    </span>
-                  )}
-                </div>
+                {teamBIsBatting && !isCompleted && (
+                  <span className="mt-2 inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider text-emerald-700">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    Batting
+                  </span>
+                )}
+                {teamBScore ? (
+                  <div className={`relative mt-2 ${teamBIsBatting ? 'sm:mt-3' : ''}`}>
+                    {teamBScore.isCurrent && <ScoreBurstBadge burst={scoreBurst} size="lg" />}
+                    <div
+                      className={`font-black leading-none tracking-tight text-blue-950 ${
+                        teamBIsBatting ? 'text-4xl sm:text-6xl' : 'text-lg sm:text-2xl'
+                      }`}
+                    >
+                      {teamBScore.runs}
+                      <span className="text-blue-500">/{teamBScore.wickets}</span>
+                    </div>
+                    <div className="mt-1 font-mono text-[10px] font-semibold text-slate-500 sm:text-xs">
+                      {teamBScore.overs.toFixed(1)} ov
+                      {!teamBScore.isCurrent && ' · 1st innings'}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-2 text-xs font-semibold text-slate-400">Yet to bat</div>
+                )}
               </div>
             </div>
+
+            {/* On-field Batsmen and Current Bowler */}
+            {scorecard && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-slate-100">
+                <div className="px-5 sm:px-6 py-3 border-b sm:border-b-0 sm:border-r border-slate-100">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">On Strike</div>
+                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-800 truncate">{striker?.name || 'Batsman'}</span>
+                        <span className="inline-flex items-baseline gap-1.5 text-sm font-black font-mono text-blue-950 whitespace-nowrap">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="h-3.5 w-3.5 self-center text-blue-600"
+                          >
+                            <path d="M14.6 3.2a3.2 3.2 0 0 1 4.5 4.5L9.6 20.1a2 2 0 0 1-1.4.6H4.2a2 2 0 0 1-2-2v-4a2 2 0 0 1 .6-1.4L14.6 3.2Z" />
+                            <path d="m12.8 5 6.2 6.2" />
+                          </svg>
+                          {scorecard.striker_runs} <span className="text-xs font-semibold text-slate-400">({scorecard.striker_balls})</span>
+                        </span>
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Non-Striker</div>
+                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-800 truncate">{nonStriker?.name || 'Batsman'}</span>
+                        <span className="text-sm font-black font-mono text-blue-950 whitespace-nowrap">
+                          {scorecard.non_striker_runs} <span className="text-xs font-semibold text-slate-400">({scorecard.non_striker_balls})</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="px-5 sm:px-6 py-3">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Bowler</div>
+                  <div className="mt-1 flex items-center justify-between gap-3">
+                    <span className="text-sm font-bold text-slate-800 truncate">{currentBowler?.name || 'Bowler'}</span>
+                    <span className="text-sm font-black font-mono text-blue-950 whitespace-nowrap">
+                      {scorecard.bowler_wickets}/{scorecard.bowler_runs}
+                      <span className="ml-1 text-xs font-semibold text-slate-400">({scorecard.bowler_overs.toFixed(1)} ov)</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Bottom Match Insights Strip (CRR, Chase Target, Toss) */}
             <div className="bg-slate-50/90 border-t border-slate-100 rounded-b-3xl px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -795,7 +1278,7 @@ export default function LiveMatchView() {
           </div>
 
           {/* Clean White Over-by-Over Timeline Card */}
-          <div className="bg-white border border-blue-100 rounded-3xl p-5 sm:p-6 shadow-sm space-y-3.5">
+          <div className="bg-white border border-blue-100 rounded-3xl p-4 sm:p-5 shadow-sm space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-extrabold text-blue-950 uppercase tracking-wider">
@@ -809,23 +1292,27 @@ export default function LiveMatchView() {
             </div>
 
             {overGroups.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+              <div className="py-4 text-center text-xs text-slate-400 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
                 No deliveries bowled yet in this innings
               </div>
             ) : (
-              <div ref={timelineScrollRef} className="w-full overflow-x-auto pb-2 pt-1 scroll-smooth">
-                <div className="flex items-center gap-3 min-w-max">
+              <div ref={timelineScrollRef} className="w-full overflow-x-auto pb-1 pt-1 scroll-smooth">
+                <div className="flex items-center gap-2.5 min-w-max">
                   {overGroups.map((group, gIdx) => {
                     const isActiveOver = gIdx === overGroups.length - 1 && !isCompleted;
                     const overTotal = group.balls.reduce((sum, b) => {
                       const num = parseInt(b.tag, 10);
                       return sum + (isNaN(num) ? 0 : num);
                     }, 0);
+                    const bowlingFigures = bowlingFiguresByOver.get(group.overNumber - 1);
+                    const overBowler = players.find(
+                      (player) => player.id === bowlingFigures?.bowlerId
+                    );
 
                     return (
                       <React.Fragment key={group.overNumber}>
                         <div
-                          className={`flex flex-col gap-2 flex-shrink-0 px-3 py-2.5 rounded-2xl border transition ${
+                          className={`flex flex-col gap-1.5 flex-shrink-0 px-2.5 py-2 rounded-xl border transition ${
                             isActiveOver
                               ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-200'
                               : 'bg-slate-50/70 border-slate-200/80'
@@ -843,11 +1330,11 @@ export default function LiveMatchView() {
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             {group.balls.map((b) => (
                               <span
                                 key={b.id}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold font-mono flex-shrink-0 ${
+                                className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold font-mono flex-shrink-0 ${
                                   b.isWicket
                                     ? 'bg-red-600 text-white shadow-sm shadow-red-500/30'
                                     : b.isSix
@@ -865,6 +1352,11 @@ export default function LiveMatchView() {
                               </span>
                             ))}
                           </div>
+                          {bowlingFigures?.bowlerId && (
+                            <span className="text-[10px] font-semibold text-slate-600 whitespace-nowrap">
+                              {overBowler?.name || 'Bowler'} · {bowlingFigures.runs} runs · {bowlingFigures.wickets} wkts
+                            </span>
+                          )}
                         </div>
 
                         {gIdx < overGroups.length - 1 && (
@@ -877,24 +1369,162 @@ export default function LiveMatchView() {
               </div>
             )}
 
-            {/* Compact Color Legend */}
-            {overGroups.length > 0 && (
-              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-[11px] font-medium text-slate-500">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Four (4)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-violet-600" /> Six (6)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-600" /> Wicket (W)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-300 border border-amber-400" /> Extra (wd/nb)
-                </span>
-              </div>
-            )}
           </div>
+
+          <section className="space-y-4">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-blue-950 sm:text-xl">Full Scorecard</h2>
+                <p className="mt-0.5 text-xs text-slate-500">Choose a team to view its batting and bowling figures</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {battingScorecards.map((inningsCard) => {
+              const battingTeam = [teamA, teamB].find((team) => team?.id === inningsCard.teamId);
+              const isSelected =
+                selectedScorecardInnings === inningsCard.inningsNumber ||
+                (selectedScorecardInnings === null && currentInningsNumber === inningsCard.inningsNumber);
+
+              return (
+                <button
+                  type="button"
+                  key={inningsCard.inningsNumber}
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedScorecardInnings(inningsCard.inningsNumber)}
+                  className={`min-w-0 truncate rounded-xl border px-3 py-2.5 text-center text-xs font-extrabold transition sm:px-4 sm:py-3 sm:text-sm ${
+                    isSelected
+                      ? 'border-blue-600 bg-blue-50 shadow-sm ring-2 ring-blue-100'
+                      : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/50'
+                  }`}
+                >
+                  <span className="text-blue-950">
+                    {battingTeam?.name || `Team ${inningsCard.inningsNumber}`}
+                  </span>
+                </button>
+              );
+              })}
+            </div>
+
+            {activeBattingScorecard && (
+              <article className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
+                <div className="border-b border-blue-100 bg-blue-50/70 px-3 py-2">
+                  <h3 className="truncate text-sm font-extrabold text-blue-950">
+                    {activeBattingTeam?.name || `Team ${activeBattingScorecard.inningsNumber}`}
+                  </h3>
+                </div>
+
+                {activeBattingScorecard.batters.length > 0 ? (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[440px] table-fixed text-left text-xs sm:text-sm">
+                        <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                          <tr>
+                            <th className="w-[44%] px-3 py-2 font-bold">Batter</th>
+                            <th className="w-[10%] px-1.5 py-2 text-right font-bold">R</th>
+                            <th className="w-[10%] px-1.5 py-2 text-right font-bold">B</th>
+                            <th className="w-[10%] px-1.5 py-2 text-right font-bold">4s</th>
+                            <th className="w-[10%] px-1.5 py-2 text-right font-bold">6s</th>
+                            <th className="w-[16%] px-2 py-2 text-right font-bold">S/R</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {activeBattingScorecard.batters.map((batter) => {
+                            const player = players.find((item) => item.id === batter.playerId);
+                            const strikeRate =
+                              batter.balls > 0 ? ((batter.runs / batter.balls) * 100).toFixed(2) : '0.00';
+
+                            return (
+                              <tr key={batter.playerId}>
+                                <td className="px-3 py-2.5">
+                                  <div className="font-bold text-slate-800">
+                                    {player?.name || 'Unknown batter'}
+                                  </div>
+                                  <div className="mt-0.5 text-[10px] font-medium text-slate-500 sm:text-[11px]">
+                                    {batter.dismissal || 'not out'}
+                                  </div>
+                                </td>
+                                <td className="px-1.5 py-2.5 text-right font-mono font-bold text-blue-950">{batter.runs}</td>
+                                <td className="px-1.5 py-2.5 text-right font-mono text-slate-600">{batter.balls}</td>
+                                <td className="px-1.5 py-2.5 text-right font-mono text-slate-600">{batter.fours}</td>
+                                <td className="px-1.5 py-2.5 text-right font-mono text-slate-600">{batter.sixes}</td>
+                                <td className="px-2 py-2.5 text-right font-mono font-semibold text-slate-700">
+                                  {strikeRate}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2.5 text-xs sm:px-5">
+                      <span className="text-slate-600">
+                        Extras: <strong className="font-mono text-slate-800">{activeBattingScorecard.extras}</strong>
+                      </span>
+                      <span className="font-bold text-blue-950">
+                        Total: {activeBattingScorecard.runs}/{activeBattingScorecard.wickets} ({activeBattingScorecard.overs} ov)
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="px-4 py-6 text-center text-sm text-slate-500">
+                    {activeBattingScorecard.inningsNumber > currentInningsNumber
+                      ? 'Yet to bat'
+                      : 'No batting figures recorded yet'}
+                  </div>
+                )}
+
+                <div className="border-t border-blue-100">
+                  <div className="px-3 py-2.5">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-blue-950">
+                      Bowling · {activeBowlingTeam?.name || 'Opposition'}
+                    </h4>
+                  </div>
+                  {activeBattingScorecard.bowlers.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[430px] table-fixed text-left text-xs sm:text-sm">
+                        <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                          <tr>
+                            <th className="w-[40%] px-3 py-2 font-bold">Bowler</th>
+                            <th className="w-[10%] px-1 py-2 text-right font-bold">O</th>
+                            <th className="w-[10%] px-1 py-2 text-right font-bold">M</th>
+                            <th className="w-[10%] px-1 py-2 text-right font-bold">R</th>
+                            <th className="w-[10%] px-1 py-2 text-right font-bold">W</th>
+                            <th className="w-[20%] px-2 py-2 text-right font-bold">Econ</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {activeBattingScorecard.bowlers.map((bowler) => {
+                            const player = players.find((item) => item.id === bowler.playerId);
+                            return (
+                              <tr key={bowler.playerId}>
+                                <td className="px-3 py-2.5 font-bold text-slate-800">
+                                  {player?.name || 'Unknown bowler'}
+                                </td>
+                                <td className="px-1 py-2.5 text-right font-mono text-slate-600">{bowler.overs}</td>
+                                <td className="px-1 py-2.5 text-right font-mono text-slate-600">{bowler.maidens}</td>
+                                <td className="px-1 py-2.5 text-right font-mono text-slate-600">{bowler.runs}</td>
+                                <td className="px-1 py-2.5 text-right font-mono font-bold text-blue-950">{bowler.wickets}</td>
+                                <td className="px-2 py-2.5 text-right font-mono font-semibold text-slate-700">
+                                  {bowler.economy}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="px-4 pb-4 text-sm text-slate-500">
+                      {activeBattingScorecard.inningsNumber > currentInningsNumber
+                        ? 'Bowling figures will appear when this innings begins.'
+                        : 'No bowling figures recorded yet.'}
+                    </div>
+                  )}
+                </div>
+              </article>
+            )}
+          </section>
         </div>
       )}
     </div>

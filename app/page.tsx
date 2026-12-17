@@ -193,24 +193,70 @@ export default function UserHomePage() {
   );
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
+      <header className="animate-dashboard-hero relative isolate overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-blue-950 to-cyan-800 px-5 py-3.5 text-white shadow-xl shadow-blue-950/15 sm:px-7 sm:py-4">
+        <div className="animate-hero-orb pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-cyan-300/10 blur-2xl" />
+        <div className="animate-hero-orb-delayed pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-blue-400/10 blur-2xl" />
+        <div className="relative grid gap-2.5 sm:gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div className="max-w-2xl">
+            <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+              <span className="animate-hero-color-source block">Every match.</span>
+              <span className="animate-hero-title block">
+                Every moment.
+              </span>
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-5 text-blue-100/85 sm:text-base sm:leading-6">
+              Follow live scores, explore upcoming fixtures, and catch up on the latest results.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:min-w-[390px]">
+            {[
+              { label: 'Live / paused', count: liveMatches.length, icon: Radio, color: 'text-rose-200' },
+              { label: 'Upcoming', count: upcomingMatches.length, icon: Calendar, color: 'text-cyan-200' },
+              { label: 'Results', count: completedMatches.length, icon: Trophy, color: 'text-amber-200' },
+            ].map(({ label, count, icon: Icon, color }, index) => (
+              <div
+                key={label}
+                className="animate-hero-stat rounded-2xl border border-white/15 bg-white/[0.08] p-2 backdrop-blur-sm sm:p-2.5"
+                style={{ animationDelay: `${index * 110}ms` }}
+              >
+                <Icon className={`h-3.5 w-3.5 ${color}`} />
+                <p className="mt-1.5 text-xl font-black tabular-nums sm:text-2xl">
+                  {loading ? '—' : count}
+                </p>
+                <p className="mt-0.5 text-[10px] font-semibold leading-tight text-blue-100/75 sm:text-xs">
+                  {label}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </header>
+
       {/* Live Matches Section */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-end justify-between gap-2 border-b border-blue-100 pb-3">
           <h2 className="text-base sm:text-xl font-extrabold text-blue-950 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
             <Radio className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0" />
             <span>Live Matches Now</span>
           </h2>
-          <span className="text-[11px] sm:text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
-            {liveMatches.length} Ongoing
+          <span className="text-[11px] sm:text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">
+            {loading ? 'Loading' : `${liveMatches.length} Ongoing`}
           </span>
         </div>
 
         {loading ? (
-          <div className="text-center py-12 text-slate-500">Loading live games...</div>
+          <div className="rounded-2xl border border-blue-100 bg-white/80 py-12 text-center text-sm text-slate-500 shadow-sm">
+            Loading live games...
+          </div>
         ) : liveMatches.length === 0 ? (
-          <div className="bg-white border border-blue-100 rounded-2xl p-8 text-center text-slate-500 shadow-sm">
-            No matches are live at this moment. Check upcoming games below!
+          <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 px-6 py-9 text-center shadow-sm">
+            <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+              <Radio className="h-5 w-5" />
+            </span>
+            <h3 className="mt-3 text-sm font-bold text-blue-950">No live matches right now</h3>
+            <p className="mt-1 text-sm text-slate-500">Check the upcoming fixtures for the next game.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -228,14 +274,14 @@ export default function UserHomePage() {
 
       {/* Upcoming Fixtures Section (Horizontal Scroll from Match 1 to End) */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-end justify-between gap-2 border-b border-blue-100 pb-3">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <h2 className="text-base sm:text-xl font-extrabold text-blue-950 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
               <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0" />
               <span>Upcoming Fixtures</span>
             </h2>
-            <span className="text-[11px] sm:text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
-              {upcomingMatches.length} Matches
+            <span className="text-[11px] sm:text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">
+              {loading ? 'Loading' : `${upcomingMatches.length} Matches`}
             </span>
           </div>
 
@@ -260,8 +306,12 @@ export default function UserHomePage() {
         </div>
 
         {upcomingMatches.length === 0 && !loading ? (
-          <div className="bg-white border border-blue-100 rounded-2xl p-8 text-center text-slate-500 shadow-sm">
-            No upcoming fixtures announced yet.
+          <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 px-6 py-9 text-center shadow-sm">
+            <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+              <Calendar className="h-5 w-5" />
+            </span>
+            <h3 className="mt-3 text-sm font-bold text-blue-950">No upcoming fixtures yet</h3>
+            <p className="mt-1 text-sm text-slate-500">Newly scheduled matches will appear here.</p>
           </div>
         ) : (
           <div
@@ -283,13 +333,13 @@ export default function UserHomePage() {
       {/* Completed & Suspended Matches Section */}
       {completedMatches.length > 0 && (
         <section className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-end justify-between gap-2 border-b border-blue-100 pb-3">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <h2 className="text-base sm:text-xl font-extrabold text-blue-950 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
                 <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 flex-shrink-0" />
                 <span>Recent Results</span>
               </h2>
-              <span className="text-[11px] sm:text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
+              <span className="text-[11px] sm:text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">
                 {completedMatches.length} Results
               </span>
             </div>

@@ -1,4 +1,7 @@
 {
   "/page": "app/page.js",
+  "/teams/page": "app/teams/page.js",
+  "/teams/[teamId]/page": "app/teams/[teamId]/page.js",
+  "/stats/page": "app/stats/page.js",
   "/live/[matchId]/page": "app/live/[matchId]/page.js"
 }
