@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Activity, CloudRain, Ban, Trophy, Calendar, MapPin } from 'lucide-react';
+import { ArrowLeft, CloudRain, Ban, Trophy, Calendar, MapPin } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { Match, Team, Player, ScorecardSummary, Delivery, Innings } from '@/types/cricket';
 import { getMatchBallsPerOver, getMatchDlsState, getMatchMaxWickets, parseMatchRules } from '@/lib/matchRules';
@@ -11,6 +11,8 @@ import { calculateDlsParScore } from '@/lib/dls';
 import { useScoreBurst } from '@/lib/useScoreBurst';
 import ScoreBurstBadge from '@/components/ScoreBurstBadge';
 import TeamLogo from '@/components/TeamLogo';
+import CricketLoader from '@/components/CricketLoader';
+import PlayerAvatar from '@/components/PlayerAvatar';
 
 interface BattingScorecardPlayer {
   playerId: string;
@@ -348,7 +350,7 @@ export default function LiveMatchView() {
     if (match?.status !== 'completed') return;
 
     setShowWinCelebration(true);
-    const timer = window.setTimeout(() => setShowWinCelebration(false), 5200);
+    const timer = window.setTimeout(() => setShowWinCelebration(false), 6500);
     return () => window.clearTimeout(timer);
   }, [match?.status]);
 
@@ -629,9 +631,8 @@ export default function LiveMatchView() {
 
   if (loading) {
     return (
-      <div className="max-w-md mx-auto text-center py-24 text-slate-500 flex flex-col items-center gap-3">
-        <Activity className="w-6 h-6 animate-spin text-blue-600" />
-        <span>Loading live match...</span>
+      <div className="cricket-loader-overlay" role="status" aria-label="Loading live match">
+        <CricketLoader />
       </div>
     );
   }
@@ -732,14 +733,18 @@ export default function LiveMatchView() {
       ? teamB
       : null;
   const fireworkBursts = [
-    { left: '18%', top: '25%', delay: 0.1 },
-    { left: '50%', top: '18%', delay: 0.75 },
-    { left: '82%', top: '27%', delay: 1.4 },
+    { left: '18%', top: '24%', delay: 0.05 },
+    { left: '50%', top: '17%', delay: 0.65 },
+    { left: '82%', top: '25%', delay: 1.25 },
+    { left: '34%', top: '30%', delay: 1.85 },
+    { left: '68%', top: '20%', delay: 2.45 },
+    { left: '48%', top: '29%', delay: 3.05 },
   ];
   const fireworkColors = [
-    'bg-blue-500 text-blue-500',
-    'bg-red-500 text-red-500',
-    'bg-yellow-400 text-yellow-400',
+    'bg-cyan-300 text-cyan-300',
+    'bg-rose-400 text-rose-400',
+    'bg-amber-300 text-amber-300',
+    'bg-violet-400 text-violet-400',
   ];
 
   return (
@@ -777,11 +782,19 @@ export default function LiveMatchView() {
               className="firework-burst absolute"
               style={{ left: burst.left, top: burst.top }}
             >
-              {Array.from({ length: 12 }, (_, sparkIndex) => (
+              <span
+                className="firework-rocket"
+                style={{ animationDelay: `${burst.delay}s` }}
+              />
+              <span
+                className="firework-flash"
+                style={{ animationDelay: `${burst.delay + 0.85}s` }}
+              />
+              {Array.from({ length: 24 }, (_, sparkIndex) => (
                 <span
                   key={sparkIndex}
                   className={`firework-particle firework-angle-${sparkIndex} ${fireworkColors[(sparkIndex + burstIndex) % fireworkColors.length]}`}
-                  style={{ animationDelay: `${burst.delay}s` }}
+                  style={{ animationDelay: `${burst.delay + 0.85}s` }}
                 />
               ))}
             </div>
@@ -1175,7 +1188,18 @@ export default function LiveMatchView() {
                     <div className="min-w-0">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">On Strike</div>
                       <div className="mt-1 flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-800 truncate">{striker?.name || 'Batsman'}</span>
+                        <div className="flex min-w-0 items-center gap-2">
+                          {striker && (
+                            <PlayerAvatar
+                              name={striker.name}
+                              photoUrl={striker.photo_url}
+                              size={28}
+                            />
+                          )}
+                          <span className="truncate text-sm font-bold text-slate-800">
+                            {striker?.name || 'Batsman'}
+                          </span>
+                        </div>
                         <span className="inline-flex items-baseline gap-1.5 text-sm font-black font-mono text-blue-950 whitespace-nowrap">
                           <svg
                             aria-hidden="true"
@@ -1197,7 +1221,18 @@ export default function LiveMatchView() {
                     <div className="min-w-0">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Non-Striker</div>
                       <div className="mt-1 flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-800 truncate">{nonStriker?.name || 'Batsman'}</span>
+                        <div className="flex min-w-0 items-center gap-2">
+                          {nonStriker && (
+                            <PlayerAvatar
+                              name={nonStriker.name}
+                              photoUrl={nonStriker.photo_url}
+                              size={28}
+                            />
+                          )}
+                          <span className="truncate text-sm font-bold text-slate-800">
+                            {nonStriker?.name || 'Batsman'}
+                          </span>
+                        </div>
                         <span className="text-sm font-black font-mono text-blue-950 whitespace-nowrap">
                           {scorecard.non_striker_runs} <span className="text-xs font-semibold text-slate-400">({scorecard.non_striker_balls})</span>
                         </span>
@@ -1208,7 +1243,18 @@ export default function LiveMatchView() {
                 <div className="px-5 sm:px-6 py-3">
                   <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Bowler</div>
                   <div className="mt-1 flex items-center justify-between gap-3">
-                    <span className="text-sm font-bold text-slate-800 truncate">{currentBowler?.name || 'Bowler'}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      {currentBowler && (
+                        <PlayerAvatar
+                          name={currentBowler.name}
+                          photoUrl={currentBowler.photo_url}
+                          size={28}
+                        />
+                      )}
+                      <span className="truncate text-sm font-bold text-slate-800">
+                        {currentBowler?.name || 'Bowler'}
+                      </span>
+                    </div>
                     <span className="text-sm font-black font-mono text-blue-950 whitespace-nowrap">
                       {scorecard.bowler_wickets}/{scorecard.bowler_runs}
                       <span className="ml-1 text-xs font-semibold text-slate-400">({scorecard.bowler_overs.toFixed(1)} ov)</span>
@@ -1437,11 +1483,20 @@ export default function LiveMatchView() {
                             return (
                               <tr key={batter.playerId}>
                                 <td className="px-3 py-2.5">
-                                  <div className="font-bold text-slate-800">
-                                    {player?.name || 'Unknown batter'}
-                                  </div>
-                                  <div className="mt-0.5 text-[10px] font-medium text-slate-500 sm:text-[11px]">
-                                    {batter.dismissal || 'not out'}
+                                  <div className="flex items-center gap-2">
+                                    <PlayerAvatar
+                                      name={player?.name || 'Unknown batter'}
+                                      photoUrl={player?.photo_url}
+                                      size={28}
+                                    />
+                                    <div className="min-w-0">
+                                      <div className="truncate font-bold text-slate-800">
+                                        {player?.name || 'Unknown batter'}
+                                      </div>
+                                      <div className="mt-0.5 truncate text-[10px] font-medium text-slate-500 sm:text-[11px]">
+                                        {batter.dismissal || 'not out'}
+                                      </div>
+                                    </div>
                                   </div>
                                 </td>
                                 <td className="px-1.5 py-2.5 text-right font-mono font-bold text-blue-950">{batter.runs}</td>
@@ -1498,8 +1553,17 @@ export default function LiveMatchView() {
                             const player = players.find((item) => item.id === bowler.playerId);
                             return (
                               <tr key={bowler.playerId}>
-                                <td className="px-3 py-2.5 font-bold text-slate-800">
-                                  {player?.name || 'Unknown bowler'}
+                                <td className="px-3 py-2.5">
+                                  <div className="flex items-center gap-2">
+                                    <PlayerAvatar
+                                      name={player?.name || 'Unknown bowler'}
+                                      photoUrl={player?.photo_url}
+                                      size={26}
+                                    />
+                                    <span className="truncate font-bold text-slate-800">
+                                      {player?.name || 'Unknown bowler'}
+                                    </span>
+                                  </div>
                                 </td>
                                 <td className="px-1 py-2.5 text-right font-mono text-slate-600">{bowler.overs}</td>
                                 <td className="px-1 py-2.5 text-right font-mono text-slate-600">{bowler.maidens}</td>

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Play, Calendar, CloudRain, Ban, Trophy } from 'lucide-react';
+import { Play, Calendar, CloudRain, Ban, Trophy, Clock3 } from 'lucide-react';
 import { Match, Team, ScorecardSummary, Innings } from '@/types/cricket';
 import { getMatchBallsPerOver, getMatchDlsState, getMatchMaxWickets, parseMatchRules } from '@/lib/matchRules';
 import { calculateDlsParScore } from '@/lib/dls';
@@ -46,6 +46,49 @@ function formatCardDate(dateStr?: string | null): string {
   } catch {
     return 'Match Scheduled';
   }
+}
+
+function MatchCountdown({ matchDate }: { matchDate?: string | null }) {
+  const targetTime = matchDate ? Date.parse(matchDate) : NaN;
+  const [now, setNow] = React.useState(Date.now());
+  const isCountingDown = Number.isFinite(targetTime) && targetTime > now;
+
+  React.useEffect(() => {
+    if (!Number.isFinite(targetTime) || targetTime <= Date.now()) return;
+
+    const timer = window.setInterval(() => {
+      const currentTime = Date.now();
+      setNow(currentTime);
+      if (currentTime >= targetTime) window.clearInterval(timer);
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [targetTime]);
+
+  if (!isCountingDown) {
+    return (
+      <span className="text-slate-500 font-medium flex items-center gap-1.5 truncate">
+        <Calendar className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
+        {formatCardDate(matchDate)}
+      </span>
+    );
+  }
+
+  const secondsLeft = Math.ceil((targetTime - now) / 1000);
+  const days = Math.floor(secondsLeft / 86_400);
+  const hours = Math.floor((secondsLeft % 86_400) / 3_600);
+  const minutes = Math.floor((secondsLeft % 3_600) / 60);
+  const seconds = secondsLeft % 60;
+  const timeLeft = days > 0
+    ? `${days}d ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+    : `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+  return (
+    <span className="text-blue-700 font-bold flex items-center gap-1.5 truncate tabular-nums">
+      <Clock3 className="w-3.5 h-3.5 flex-shrink-0" />
+      <span>Starts in {timeLeft}</span>
+    </span>
+  );
 }
 
 export default function MatchCard({
@@ -322,6 +365,8 @@ export default function MatchCard({
               {cardDlsPar ? `View live • DLS Par ${cardDlsPar.parScore}` : 'View live scorecard'}
             </span>
           </span>
+        ) : isUpcoming ? (
+          <MatchCountdown matchDate={match.match_date} />
         ) : (
           <span className="text-slate-500 font-medium flex items-center gap-1.5 truncate">
             <Calendar className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />

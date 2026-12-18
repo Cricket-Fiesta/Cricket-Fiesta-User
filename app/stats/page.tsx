@@ -15,6 +15,21 @@ interface TeamInfo {
   name: string;
 }
 
+interface MatchStatusInfo {
+  id: string;
+  status: string;
+}
+
+interface TournamentAwardInfo {
+  player_id: string | null;
+  is_published: boolean;
+}
+
+interface PlayerOfTournamentInfo {
+  name: string;
+  teamName: string;
+}
+
 interface StatsDelivery {
   match_id: string;
   batter_id: string | null;
@@ -78,6 +93,9 @@ function createTotals(player: PlayerInfo, teamName: string): PlayerTotals {
 export default function StatsPage() {
   const [battingLeaders, setBattingLeaders] = useState<LeaderboardPlayer[]>([]);
   const [bowlingLeaders, setBowlingLeaders] = useState<LeaderboardPlayer[]>([]);
+  const [playerOfTournament, setPlayerOfTournament] = useState<PlayerOfTournamentInfo | null>(null);
+  const [tournamentComplete, setTournamentComplete] = useState(false);
+  const [awardSetupError, setAwardSetupError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshRequest, setRefreshRequest] = useState(0);
@@ -95,27 +113,34 @@ export default function StatsPage() {
       }
 
       try {
-        const [playersResult, teamsResult, matchesResult, deliveriesResult] = await Promise.all([
-          supabase.from('players').select('id, team_id, name'),
-          supabase.from('teams').select('id, name'),
-          supabase.from('matches').select('id'),
-          supabase
-            .from('deliveries')
-            .select(
-              'match_id, batter_id, bowler_id, batter_runs, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id'
-            ),
-        ]);
+        const [playersResult, teamsResult, matchesResult, deliveriesResult, awardResult] =
+          await Promise.all([
+            supabase.from('players').select('id, team_id, name'),
+            supabase.from('teams').select('id, name'),
+            supabase.from('matches').select('id, status'),
+            supabase
+              .from('deliveries')
+              .select(
+                'match_id, batter_id, bowler_id, batter_runs, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id'
+              ),
+            supabase
+              .from('tournament_awards')
+              .select('player_id, is_published')
+              .eq('id', 'player_of_tournament')
+              .maybeSingle(),
+          ]);
 
         const queryError =
-          playersResult.error ||
-          teamsResult.error ||
-          matchesResult.error ||
-          deliveriesResult.error;
+          playersResult.error || teamsResult.error || matchesResult.error || deliveriesResult.error;
         if (queryError) throw new Error(queryError.message);
 
         const players = (playersResult.data || []) as PlayerInfo[];
         const teams = (teamsResult.data || []) as TeamInfo[];
-        const validMatchIds = new Set((matchesResult.data || []).map((match) => match.id));
+        const matches = (matchesResult.data || []) as MatchStatusInfo[];
+        const allMatchesComplete =
+          matches.length > 0 &&
+          matches.every((match) => match.status === 'completed' || match.status === 'abandoned');
+        const validMatchIds = new Set(matches.map((match) => match.id));
         const deliveries = (deliveriesResult.data || []) as StatsDelivery[];
         const teamNames = new Map(teams.map((team) => [team.id, team.name]));
         const playersById = new Map(players.map((player) => [player.id, player]));
@@ -213,6 +238,21 @@ export default function StatsPage() {
         if (active) {
           setBattingLeaders(batting);
           setBowlingLeaders(bowling);
+          setTournamentComplete(allMatchesComplete);
+          setAwardSetupError(Boolean(awardResult.error));
+          const award = awardResult.data as TournamentAwardInfo | null;
+          const winner =
+            allMatchesComplete && award?.is_published && award.player_id
+              ? playersById.get(award.player_id)
+              : null;
+          setPlayerOfTournament(
+            winner
+              ? {
+                  name: winner.name,
+                  teamName: teamNames.get(winner.team_id) || 'Unknown team',
+                }
+              : null
+          );
           setError(null);
         }
       } catch (loadError) {
@@ -240,6 +280,12 @@ export default function StatsPage() {
         loadStats()
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, () =>
+        loadStats()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () =>
+        loadStats()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_awards' }, () =>
         loadStats()
       )
       .subscribe();
@@ -291,6 +337,50 @@ export default function StatsPage() {
           Could not load tournament stats: {error}
         </div>
       )}
+
+      <section className="relative overflow-hidden rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-orange-50 p-5 shadow-sm sm:p-6">
+        <div className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full bg-amber-200/30 blur-2xl" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <Trophy className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">
+                Tournament award
+              </p>
+              <h2 className="mt-1 text-lg font-extrabold text-blue-950">
+                Player of the Tournament
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                {loading
+                  ? 'Checking the final award...'
+                  : awardSetupError
+                    ? 'The award will be available after the database setup is complete.'
+                    : playerOfTournament
+                    ? playerOfTournament.teamName
+                    : tournamentComplete
+                      ? 'The tournament is complete. The final award will be announced soon.'
+                      : 'The winner will be revealed at the end of the tournament.'}
+              </p>
+            </div>
+          </div>
+          <div className="sm:text-right">
+            {playerOfTournament ? (
+              <>
+                <p className="text-xl font-black text-blue-950">{playerOfTournament.name}</p>
+                <p className="mt-1 text-xs font-bold uppercase tracking-wider text-amber-700">
+                  Official award winner
+                </p>
+              </>
+            ) : (
+              <span className="inline-flex rounded-full border border-amber-200 bg-white/80 px-3 py-1.5 text-xs font-bold text-amber-800">
+                {loading ? 'Loading' : awardSetupError ? 'Setup required' : 'To be announced'}
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">

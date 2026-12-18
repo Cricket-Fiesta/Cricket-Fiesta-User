@@ -14,6 +14,87 @@ body {
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+.cricket-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: rgba(245, 249, 255, 0.16);
+  backdrop-filter: blur(6px);
+}
+
+.cricket-loader {
+  position: relative;
+  display: grid;
+  width: 104px;
+  height: 104px;
+  place-items: center;
+  isolation: isolate;
+}
+
+.cricket-loader-glow {
+  position: absolute;
+  inset: 14px;
+  z-index: -1;
+  border-radius: 9999px;
+  background: rgba(37, 99, 235, 0.28);
+  filter: blur(17px);
+  animation: cricket-loader-glow 1.8s ease-in-out infinite;
+}
+
+.cricket-loader-ring {
+  position: absolute;
+  inset: 4px;
+  border: 2px solid rgba(37, 99, 235, 0.16);
+  border-top-color: #2563eb;
+  border-right-color: #06b6d4;
+  border-radius: 9999px;
+  animation: cricket-loader-spin 1.4s linear infinite;
+}
+
+.cricket-loader-illustration {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  animation: cricket-loader-bob 1.8s ease-in-out infinite;
+}
+
+@keyframes cricket-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cricket-loader-glow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes cricket-loader-bob {
+  0%, 100% {
+    transform: translateY(2px) rotate(-4deg) scale(0.94);
+  }
+  50% {
+    transform: translateY(-2px) rotate(4deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cricket-loader-ring,
+  .cricket-loader-glow,
+  .cricket-loader-illustration {
+    animation: none;
+  }
+}
+
 @keyframes win-confetti-fall-left {
   0% {
     opacity: 0;
@@ -74,42 +155,117 @@ body {
   will-change: transform, opacity;
 }
 
+.firework-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+  --firework-radius: clamp(72px, 16vw, 150px);
+}
+
+.firework-rocket {
+  position: absolute;
+  top: 62vh;
+  left: -1px;
+  width: 3px;
+  height: 26px;
+  border-radius: 9999px;
+  background: linear-gradient(to top, transparent, #fff, #67e8f9);
+  box-shadow: 0 0 12px 3px rgb(103 232 249 / 75%);
+  opacity: 0;
+  animation: firework-launch 0.9s cubic-bezier(0.2, 0.65, 0.35, 1) both;
+}
+
+.firework-flash {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 16px 8px rgb(255 255 255 / 90%), 0 0 42px 18px rgb(250 204 21 / 65%);
+  opacity: 0;
+  animation: firework-flash 0.55s ease-out both;
+}
+
 .firework-particle {
   position: absolute;
-  top: -10px;
+  top: -3px;
   left: -2px;
-  width: 5px;
-  height: 20px;
+  width: 4px;
+  height: 12px;
   border-radius: 9999px;
   opacity: 0;
-  box-shadow: 0 0 14px currentColor;
-  animation: firework-spark 1.4s cubic-bezier(0.15, 0.55, 0.3, 1) both;
+  box-shadow: 0 0 10px 2px currentColor;
+  animation: firework-explode 1.65s cubic-bezier(0.12, 0.6, 0.25, 1) both;
 }
 
 .firework-angle-0 { --firework-angle: 0deg; }
-.firework-angle-1 { --firework-angle: 30deg; }
-.firework-angle-2 { --firework-angle: 60deg; }
-.firework-angle-3 { --firework-angle: 90deg; }
-.firework-angle-4 { --firework-angle: 120deg; }
-.firework-angle-5 { --firework-angle: 150deg; }
-.firework-angle-6 { --firework-angle: 180deg; }
-.firework-angle-7 { --firework-angle: 210deg; }
-.firework-angle-8 { --firework-angle: 240deg; }
-.firework-angle-9 { --firework-angle: 270deg; }
-.firework-angle-10 { --firework-angle: 300deg; }
-.firework-angle-11 { --firework-angle: 330deg; }
+.firework-angle-1 { --firework-angle: 15deg; }
+.firework-angle-2 { --firework-angle: 30deg; }
+.firework-angle-3 { --firework-angle: 45deg; }
+.firework-angle-4 { --firework-angle: 60deg; }
+.firework-angle-5 { --firework-angle: 75deg; }
+.firework-angle-6 { --firework-angle: 90deg; }
+.firework-angle-7 { --firework-angle: 105deg; }
+.firework-angle-8 { --firework-angle: 120deg; }
+.firework-angle-9 { --firework-angle: 135deg; }
+.firework-angle-10 { --firework-angle: 150deg; }
+.firework-angle-11 { --firework-angle: 165deg; }
+.firework-angle-12 { --firework-angle: 180deg; }
+.firework-angle-13 { --firework-angle: 195deg; }
+.firework-angle-14 { --firework-angle: 210deg; }
+.firework-angle-15 { --firework-angle: 225deg; }
+.firework-angle-16 { --firework-angle: 240deg; }
+.firework-angle-17 { --firework-angle: 255deg; }
+.firework-angle-18 { --firework-angle: 270deg; }
+.firework-angle-19 { --firework-angle: 285deg; }
+.firework-angle-20 { --firework-angle: 300deg; }
+.firework-angle-21 { --firework-angle: 315deg; }
+.firework-angle-22 { --firework-angle: 330deg; }
+.firework-angle-23 { --firework-angle: 345deg; }
 
-@keyframes firework-spark {
+@keyframes firework-launch {
   0% {
     opacity: 0;
-    transform: rotate(var(--firework-angle)) translateY(0) scale(0.5);
+    transform: translateY(0) scale(0.7);
   }
-  18% {
+  18%, 78% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: rotate(var(--firework-angle)) translateY(-90px) scale(1);
+    transform: translateY(-62vh) scale(1);
+  }
+}
+
+@keyframes firework-flash {
+  0%, 12% {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@keyframes firework-explode {
+  0%, 12% {
+    opacity: 0;
+    transform: rotate(var(--firework-angle)) translateY(0) scale(0.25);
+  }
+  24% {
+    opacity: 1;
+    transform: rotate(var(--firework-angle)) translateY(-42px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--firework-angle)) translateY(calc(0px - var(--firework-radius))) scale(0.15);
   }
 }
 
@@ -218,12 +374,16 @@ body {
   .animate-hero-stat,
   .animate-win-confetti,
   .animate-winner-rise,
+  .firework-rocket,
+  .firework-flash,
   .firework-particle {
     animation: none;
   }
 
   .animate-win-confetti,
   .animate-winner-rise,
+  .firework-rocket,
+  .firework-flash,
   .firework-particle {
     display: none;
   }
@@ -244,6 +404,269 @@ body {
   .animate-hero-title {
     color: #ffffff;
     text-shadow: none;
+  }
+
+  .rain-delay-drop {
+    display: none;
+  }
+
+  .rain-lightning-flash,
+  .rain-lightning-bolt {
+    display: none;
+  }
+}
+
+body.rain-delay-dark-theme {
+  color: #e2e8f0;
+  background-color: #020617;
+  transition: color 350ms ease, background-color 350ms ease;
+}
+
+body.rain-delay-dark-theme [class~="bg-white"],
+body.rain-delay-dark-theme [class*="bg-white/"] {
+  background-color: #0f172a !important;
+}
+
+body.rain-delay-dark-theme [class*="from-white"] {
+  background-image: linear-gradient(135deg, #0f172a, #172554) !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-blue-50"],
+body.rain-delay-dark-theme [class*="bg-blue-50/"] {
+  background-color: #172554 !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-blue-100"] {
+  background-color: #1e3a8a !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-slate-50"],
+body.rain-delay-dark-theme [class*="bg-slate-50/"],
+body.rain-delay-dark-theme [class~="bg-slate-100"] {
+  background-color: #1e293b !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-slate-200"] {
+  background-color: #334155 !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-amber-50"],
+body.rain-delay-dark-theme [class~="bg-amber-100"] {
+  background-color: #422006 !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-emerald-50"] {
+  background-color: #064e3b !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-emerald-100"],
+body.rain-delay-dark-theme [class~="bg-emerald-400"],
+body.rain-delay-dark-theme [class~="bg-green-100"] {
+  background-color: #065f46 !important;
+}
+
+body.rain-delay-dark-theme [class~="bg-sky-100"] {
+  background-color: #0c4a6e !important;
+}
+
+body.rain-delay-dark-theme [class~="text-blue-950"],
+body.rain-delay-dark-theme [class~="text-slate-900"] {
+  color: #f8fafc !important;
+}
+
+body.rain-delay-dark-theme [class~="text-blue-900"],
+body.rain-delay-dark-theme [class~="text-blue-800"] {
+  color: #e2e8f0 !important;
+}
+
+body.rain-delay-dark-theme [class~="text-blue-700"] {
+  color: #bfdbfe !important;
+}
+
+body.rain-delay-dark-theme [class~="text-blue-600"] {
+  color: #93c5fd !important;
+}
+
+body.rain-delay-dark-theme [class~="text-slate-700"],
+body.rain-delay-dark-theme [class~="text-slate-600"] {
+  color: #cbd5e1 !important;
+}
+
+body.rain-delay-dark-theme [class~="text-slate-800"] {
+  color: #e2e8f0 !important;
+}
+
+body.rain-delay-dark-theme [class~="text-slate-500"],
+body.rain-delay-dark-theme [class~="text-slate-400"] {
+  color: #94a3b8 !important;
+}
+
+body.rain-delay-dark-theme [class~="text-amber-900"] {
+  color: #fde68a !important;
+}
+
+body.rain-delay-dark-theme [class~="text-amber-800"] {
+  color: #fde68a !important;
+}
+
+body.rain-delay-dark-theme [class~="text-emerald-800"] {
+  color: #a7f3d0 !important;
+}
+
+body.rain-delay-dark-theme [class~="text-sky-900"] {
+  color: #bae6fd !important;
+}
+
+body.rain-delay-dark-theme [class~="border-blue-100"],
+body.rain-delay-dark-theme [class~="border-blue-200"],
+body.rain-delay-dark-theme [class~="border-blue-300"],
+body.rain-delay-dark-theme [class~="border-slate-100"],
+body.rain-delay-dark-theme [class~="border-slate-200"],
+body.rain-delay-dark-theme [class~="border-slate-300"] {
+  border-color: #334155 !important;
+}
+
+body.rain-delay-dark-theme [class~="border-amber-200"],
+body.rain-delay-dark-theme [class~="border-amber-300"] {
+  border-color: #92400e !important;
+}
+
+body.rain-delay-dark-theme [class~="border-emerald-200"] {
+  border-color: #065f46 !important;
+}
+
+body.rain-delay-dark-theme [class~="border-sky-200"] {
+  border-color: #075985 !important;
+}
+
+.rain-delay-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgb(15 23 42 / 10%), transparent 32%, rgb(30 64 175 / 5%)),
+    rgb(30 58 138 / 3%);
+}
+
+.rain-delay-drop {
+  position: absolute;
+  top: -18vh;
+  z-index: 2;
+  width: 1px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, transparent, rgb(191 219 254 / 38%) 35%, rgb(224 242 254 / 88%));
+  box-shadow: 0 0 4px rgb(147 197 253 / 50%);
+  animation: rain-delay-fall linear infinite;
+  will-change: transform, opacity;
+}
+
+.rain-lightning-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgb(224 242 254 / 32%);
+  opacity: 0;
+  animation: rain-lightning-flash 12s steps(1, end) infinite;
+}
+
+.rain-lightning-bolt {
+  position: absolute;
+  top: 4vh;
+  z-index: 3;
+  width: clamp(72px, 13vw, 140px);
+  height: 56vh;
+  fill: #fefce8;
+  filter: drop-shadow(0 0 7px rgb(224 242 254 / 95%)) drop-shadow(0 0 24px rgb(96 165 250 / 75%));
+  opacity: 0;
+  animation: rain-lightning-strike 12s steps(1, end) infinite;
+}
+
+.rain-lightning-bolt-left {
+  left: 18%;
+}
+
+.rain-lightning-bolt-right {
+  right: 16%;
+  width: clamp(56px, 10vw, 110px);
+  height: 44vh;
+  animation-delay: 5.8s;
+}
+
+.rain-delay-label {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  border: 1px solid rgb(191 219 254 / 45%);
+  border-radius: 9999px;
+  padding: 8px 14px;
+  background: rgb(15 23 42 / 78%);
+  color: #eff6ff;
+  box-shadow: 0 8px 28px rgb(15 23 42 / 20%);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+@keyframes rain-delay-fall {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-12vw, 145vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes rain-lightning-flash {
+  0%, 7%, 9.5%, 10%, 62%, 64.5%, 65%, 100% {
+    opacity: 0;
+  }
+  7.2% {
+    opacity: 0.2;
+  }
+  7.5% {
+    opacity: 0;
+  }
+  7.8% {
+    opacity: 0.12;
+  }
+  8.2% {
+    opacity: 0;
+  }
+  62.2% {
+    opacity: 0.16;
+  }
+  62.5% {
+    opacity: 0;
+  }
+  62.8% {
+    opacity: 0.1;
+  }
+}
+
+@keyframes rain-lightning-strike {
+  0%, 7%, 9.5%, 62%, 64.5%, 100% {
+    opacity: 0;
+  }
+  7.2%, 7.8%, 62.2%, 62.8% {
+    opacity: 0.95;
+  }
+  7.5%, 8.2%, 62.5% {
+    opacity: 0.08;
   }
 }
 
