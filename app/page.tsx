@@ -21,6 +21,7 @@ export default function UserHomePage() {
   const [loading, setLoading] = useState(true);
   const [dashboardNow, setDashboardNow] = useState(Date.now());
   const [showHeroCountdown, setShowHeroCountdown] = useState(false);
+  const [registrationMatchDay, setRegistrationMatchDay] = useState<string | null>(null);
   const upcomingScrollRef = useRef<HTMLDivElement>(null);
   const resultsScrollRef = useRef<HTMLDivElement>(null);
 
@@ -32,7 +33,7 @@ export default function UserHomePage() {
   };
 
   const loadMatches = async () => {
-    const [{ data }, { data: scData }, { data: innData }] = await Promise.all([
+    const [{ data }, { data: scData }, { data: innData }, { data: regSettingsData }] = await Promise.all([
       supabase
         .from('matches')
         .select('*, team_a:team_a_id(*), team_b:team_b_id(*)')
@@ -44,7 +45,18 @@ export default function UserHomePage() {
         .from('innings')
         .select('match_id, innings_number, batting_team_id, bowling_team_id, total_runs, total_wickets, total_overs_bowled')
         .eq('innings_number', 1),
+      supabase
+        .from('registration_settings')
+        .select('match_day')
+        .eq('id', 'default')
+        .maybeSingle(),
     ]);
+
+    if (regSettingsData && 'match_day' in regSettingsData) {
+      setRegistrationMatchDay(
+        typeof regSettingsData.match_day === 'string' ? regSettingsData.match_day : null
+      );
+    }
 
     if (data) {
       // Sort strictly from Match 1 to the end (ascending numerical order)
@@ -165,6 +177,18 @@ export default function UserHomePage() {
           }
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'registration_settings' },
+        (payload) => {
+          const updated = payload.new as { match_day?: string | null } | undefined;
+          if (updated && 'match_day' in updated) {
+            setRegistrationMatchDay(
+              typeof updated.match_day === 'string' ? updated.match_day : null
+            );
+          }
+        }
+      )
       .subscribe();
 
     // Resilient background sync every 3s so mobile/WebSocket drops still update live
@@ -234,8 +258,14 @@ export default function UserHomePage() {
         return timeDifference || (a.match_number ?? Number.MAX_SAFE_INTEGER) -
           (b.match_number ?? Number.MAX_SAFE_INTEGER);
       })[0] || null;
-  const nextMatchSeconds = nextScheduledMatch
-    ? Math.max(0, Math.ceil((Date.parse(nextScheduledMatch.match_date || '') - dashboardNow) / 1000))
+  const registrationMatchDayTime = registrationMatchDay ? Date.parse(registrationMatchDay) : NaN;
+  const hasFutureRegistrationMatchDay =
+    Number.isFinite(registrationMatchDayTime) && registrationMatchDayTime > dashboardNow;
+  const heroCountdownTargetDate = hasFutureRegistrationMatchDay
+    ? registrationMatchDay
+    : nextScheduledMatch?.match_date || null;
+  const nextMatchSeconds = heroCountdownTargetDate
+    ? Math.max(0, Math.ceil((Date.parse(heroCountdownTargetDate) - dashboardNow) / 1000))
     : 0;
   const nextMatchCountdown = {
     days: Math.floor(nextMatchSeconds / 86_400),
@@ -245,7 +275,7 @@ export default function UserHomePage() {
   };
 
   useEffect(() => {
-    if (!nextScheduledMatch) {
+    if (!heroCountdownTargetDate) {
       setShowHeroCountdown(false);
       return;
     }
@@ -262,7 +292,7 @@ export default function UserHomePage() {
 
     timeout = window.setTimeout(showCountdown, 5000);
     return () => window.clearTimeout(timeout);
-  }, [nextScheduledMatch?.id]);
+  }, [heroCountdownTargetDate]);
 
   return (
     <div className="space-y-10">
@@ -359,7 +389,7 @@ export default function UserHomePage() {
               ))}
             </div>
 
-            {nextScheduledMatch && (
+            {heroCountdownTargetDate && (
               <div
                 aria-label="Next match countdown"
                 aria-hidden={!showHeroCountdown}
